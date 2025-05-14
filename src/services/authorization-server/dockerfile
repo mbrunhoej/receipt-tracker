@@ -1,6 +1,5 @@
 FROM python:3.13-slim
 
-COPY ../../common/ /src/common/
 COPY src/ /src/authorization-server/
 COPY requirements.txt /requirements.txt
 
