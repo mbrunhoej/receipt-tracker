@@ -26,7 +26,7 @@ jobs:
           image_list=""
           for dir in src/services/*/ ; do
             service_name=$(basename "$dir")
-            version=$(cat VERSION)
+            version=$(cat $dir/VERSION)
             echo "📦 Building image for $service_name"
             image_name="ghcr.io/${{ github.actor }}/$service_name:$version"
             docker build -t "$image_name" -f "$dir/Dockerfile" "$dir"
