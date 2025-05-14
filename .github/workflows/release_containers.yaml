@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir -p ./images
           image_list=""
-          for dir in services/*/ ; do
+          for dir in src/services/*/ ; do
             service_name=$(basename "$dir")
             echo "📦 Building image for $service_name"
             image_name="ghcr.io/${{ github.actor }}/$service_name:latest"
