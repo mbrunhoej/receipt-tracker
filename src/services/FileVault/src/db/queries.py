@@ -1,0 +1,34 @@
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy import text, select
+from db.tables.files import File
+from db.engine import get_engine
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.future import select
+from sqlalchemy import func
+
+
+def get_session() -> AsyncSession:
+    return sessionmaker(get_engine(), class_=AsyncSession, expire_on_commit=False)()
+
+
+async def get_file(uuid: str) -> File:
+    async for session in get_session():
+        file = await session.execute(select(File).where(File.uuid == uuid))
+        return file.all()[0]
+
+
+async def get_file_count():
+    engine = get_engine()
+    async with engine.connect() as conn:
+        result = await conn.execute(select(func.count(File.id)))
+        count = result.scalar()
+    return count
+
+
+async def get_file_count_by_product(product_id: str) -> int:
+    engine = get_engine()
+    async with engine.connect() as conn:
+        result = await conn.execute(select(func.count(File.id)).where(File.product_id == product_id))
+        count = result.scalar_one()
+    return count

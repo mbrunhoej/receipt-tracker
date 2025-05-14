@@ -1,0 +1,32 @@
+
+file_vault:
+  enabled: true
+  replicas: 1
+
+user_manager:
+  enabled: true
+  replicas: 1
+
+authorization_server:
+  enabled: true
+  replicas: 1
+
+postgresql:
+  enabled: true
+
+  auth:
+    username: postgres
+    existingSecret: postgres-credentials
+    secretKeys:
+      adminPasswordKey: admin_password
+      userPasswordKey: password
+
+valkey:
+  enabled: true
+
+  architecture: standalone
+
+  primary:
+    kind: deployment
+    persistence:
+      enabled: false

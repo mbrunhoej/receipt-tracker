@@ -1,0 +1,19 @@
+apiVersion: v2
+name: receipt-tracker
+description: A simple system to track recipts and warranties
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: postgresql
+    repository: https://charts.bitnami.com/bitnami
+    version: 16.6.2
+    condition: postgresql.enabled
+    tags:
+      - database
+  - name: valkey
+    repository: https://charts.bitnami.com/bitnami
+    version: 3.0.4
+    condition: valkey.enabled
+    tags:
+      - cache

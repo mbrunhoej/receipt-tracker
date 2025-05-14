@@ -1,0 +1,71 @@
+name: Build and release container image
+run-name: Build application images
+on: [push]
+
+jobs:
+  build-images:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    outputs:
+      images: ${{ steps.set-images.outputs.images }}
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v4
+
+      - name: "Login to GitHub Container Registry"
+        uses: docker/login-action@v1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.TOKEN }}
+
+      - name: Build and Save Images
+        id: set-images
+        run: |
+          mkdir -p ./images
+          image_list=""
+          for dir in services/*/ ; do
+            service_name=$(basename "$dir")
+            echo "📦 Building image for $service_name"
+            image_name="ghcr.io/${{ github.actor }}/$service_name:latest"
+            docker build -t "$image_name" -f "$dir/Dockerfile" "$dir"
+            docker save "$image_name" | gzip > ./images/$service_name.tar.gz
+            image_list+="$service_name,"
+          done
+          image_list="${image_list%,}"
+          echo "images=$image_list" >> $GITHUB_OUTPUT
+
+      - name: Upload image tarballs
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-images
+          path: ./images
+
+  push-images:
+    runs-on: ubuntu-latest
+    needs: build-images
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Download image tarballs
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-images
+          path: ./images
+
+      - name: "Login to GitHub Container Registry"
+        uses: docker/login-action@v1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.TOKEN }}
+
+      - name: Load and Push Images
+        run: |
+          repo_name=$(basename "${GITHUB_REPOSITORY}")
+          for file in ./images/*.tar.gz; do
+            service_name=$(basename "$file" .tar.gz)
+            image_name="ghcr.io/${{ github.actor }}/$repo_name/$service_name:latest"
+            echo "🚀 Loading and pushing $image_name"
+            gunzip -c "$file" | docker load
+            docker push "$image_name"
+          done

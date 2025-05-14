@@ -1,0 +1,129 @@
+import io
+import json
+import logging
+import mimetypes
+from datetime import datetime
+from typing import Annotated
+
+import configuration
+import db
+import db.queries
+import fastapi
+import id
+import object_storage
+from db.queries import get_session
+from db.tables.files import File
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from sqlalchemy import delete, select, text
+
+api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
+
+
+@api.get("")
+async def root() -> dict[str, str | int]:
+    return {
+        "version": configuration.version,
+        "root_path": configuration.root_path,
+        "file_count": int(await db.queries.get_file_count()),
+    }
+
+
+@api.get("/files/all")
+async def get_file_list_all() -> list[dict[str, str | int | datetime]]:
+    engine = db.queries.get_engine()
+    async with engine.begin() as conn:
+        result = await conn.execute(select(File))
+        files = result.mappings().all()
+        return files
+
+
+@api.get("/files")
+async def get_file_list(product_id: str) -> list[dict[str, str | int | datetime]]:
+    engine = db.queries.get_engine()
+    async with engine.begin() as conn:
+        result = await conn.execute(select(File).where(File.product_id == product_id))
+        return result.mappings().all()
+
+
+@api.get("/file")
+async def get_file(uuid: str) -> StreamingResponse:
+    if not id.is_uuid(uuid):
+        return json.dumps({"error": "Invalid UUID"})
+    file = await db.queries.get_file(uuid)
+    file_object = object_storage.download_file(uuid)
+    return StreamingResponse(
+        io.BytesIO(file_object),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f"attachment; filename={file.file_name}"},
+    )
+
+
+@api.get("/file/count")
+async def get_file_count(product_id: str) -> dict[str, str | int]:
+    return {
+        "result": "success",
+        "count": await db.queries.get_file_count_by_product(product_id),
+    }
+
+
+@api.get("/file/data")
+async def get_file_data(uuid: str):
+    if not id.is_uuid(uuid):
+        return json.dumps({"error": "Invalid UUID"})
+    return await db.queries.get_file(uuid)
+
+
+@api.post("/file")
+async def post_file(
+    product_id: str, name: str, alias: str, file_obj: Annotated[bytes, fastapi.File()]
+) -> dict[str, str | int]:
+    if not id.is_uuid(product_id):
+        return {"error": "Invalid UUID"}
+
+    if (
+        await db.queries.get_file_count_by_product(product_id)
+        >= configuration.max_files_per_product
+    ):
+        return {
+            "error": "Maximum number of files reached for this product",
+            "max_files": configuration.max_files_per_product,
+        }
+
+    uuid = id.generate_uuid()
+    size = len(file_obj)
+    logging.info(f"Uploading file: {uuid}")
+    object_storage.upload_file(uuid, file_obj, size)
+
+    file = File(
+        uuid=uuid,
+        size=size,
+        product_id=product_id,
+        name=name,
+        alias=alias,
+        type=mimetypes.guess_type(name)[0] or "application/octet-stream",
+    )
+
+    async with get_session() as session:
+        session.add(file)
+        await session.commit()
+    return {
+        "result": "success",
+    }
+
+
+@api.delete("/file")
+async def delete_file(uuid: str) -> dict[str, str | int]:
+    if not id.is_uuid(uuid):
+        return json.dumps({"error": "Invalid UUID"})
+    try:
+        object_storage.delete_file(uuid)
+    except Exception as e:
+        logging.error(f"Error deleting file: {e}")
+        return {"result": "error", "message": str(e)}
+    engine = db.queries.get_engine()
+    async with engine.begin() as conn:
+        await conn.execute(delete(File).where(File.uuid == uuid))
+    return {
+        "result": "success",
+    }

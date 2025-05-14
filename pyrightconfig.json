@@ -1,0 +1,4 @@
+{
+  "include": ["."],
+  "pythonPath": "/opt/homebrew/bin/python3.11"
+}
