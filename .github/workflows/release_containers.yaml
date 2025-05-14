@@ -5,7 +5,7 @@ on: [push]
 jobs:
   build-images:
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/initial'
     outputs:
       images: ${{ steps.set-images.outputs.images }}
     steps:
