@@ -1,3 +1,6 @@
 
 /**/.env
 __pycache__/
+
+deploy/helm/charts/*
+deploy/helm/Chart.lock

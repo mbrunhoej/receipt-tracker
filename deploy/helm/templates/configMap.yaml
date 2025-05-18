@@ -1,0 +1,13 @@
+api: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-authorization-server
+  labels:
+    app: {{ .Release.Name }}-authorization-server
+data:
+  application_name: authorization-server
+  root_path: {{ .Values.authorization_server.root_path | quote }}
+  port: "8080"
+  cache_address: valkey-primary.{{ .Release.Namespace }}.svc.cluster.local
+  cache_port: {{ .Values.valkey.primary.service.ports.valkey }}
+  token_expire: {{ .Values.authorization_server.token_expire | quote }}

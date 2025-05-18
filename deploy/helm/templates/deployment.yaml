@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-authorization-server
+  labels:
+    app: {{ .Release.Name }}-authorization-server
+spec:
+  replicas: {{ .Values.authorization_server.replicas }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-authorization-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ .Release.Name }}-authorization-server
+    spec:
+      containers:
+      - name: authorization-server
+        image: {{ .Values.authorization_server.image.registry }}/{{ .Values.authorization_server.image.name }}:{{ .Values.authorization_server.image.tag }}
+        imagePullPolicy: {{ .Values.authorization_server.image.pullPolicy }}
+        ports:
+        - containerPort: {{ .Values.authorization_server.service.port }}
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          successThreshold: 1
+          failureThreshold: 3
+        envFrom:
+        - configMapRef:
+            name: {{ .Release.Name }}-authorization-server
+        {{- if .Values.authorization_server.hashingKey.generate }}
+        - secretRef:
+            name: authorization-server
+            keys:
+            - hashing-key
+        {{- else }}
+        - secretRef:
+            name: {{ .Values.authorization_server.hashingKey.existingSecretName }}
+            keys:
+            - {{ .Values.authorization_server.hashingKey.secretKey }}
+        {{- end }}
+
