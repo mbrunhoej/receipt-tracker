@@ -14,6 +14,9 @@ jobs:
       - name: List files in the repository (debug)
         run: ls -R ${{ github.workspace }}
 
+      - name: Get helm dependencies
+        run: helm dependency update deploy/helm
+
       - name: Template Helm chart (optional validation)
         run: helm template receipt-tracker deploy/helm -f deploy/helm/values.yaml
 
