@@ -34,10 +34,12 @@ postgresql:
 
   auth:
     username: postgres
-    existingSecret: postgres-credentials
-    secretKeys:
-      adminPasswordKey: admin_password
-      userPasswordKey: password
+    password: postgres
+    
+  primary:
+    persistence:
+      enabled: true
+      size: 10Gi
 
 valkey:
   enabled: true
