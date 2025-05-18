@@ -9,7 +9,7 @@ spec:
   replicas: {{ .Values.authorization_server.replicas }}
   selector:
     matchLabels:
-      app: {{ .Release.Name }}-authorization-server
+      app.kubernetes.io/name: {{ .Release.Name }}-authorization-server
   template:
     metadata:
       labels:
