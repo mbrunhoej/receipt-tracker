@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ .Release.Name }}-authorization-server
+  namespace: {{ .Release.Namespace }}
   labels:
     app: {{ .Release.Name }}-authorization-server
 spec:
@@ -42,4 +43,3 @@ spec:
             keys:
             - {{ .Values.authorization_server.hashingKey.secretKey }}
         {{- end }}
-
