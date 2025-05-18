@@ -8,5 +8,5 @@ data:
   root_path: {{ .Values.authorization_server.root_path | quote }}
   port: "8080"
   cache_address: valkey-primary.{{ .Release.Namespace }}.svc.cluster.local
-  cache_port: {{ .Values.valkey.primary.service.ports.valkey }}
+  cache_port: {{ .Values.valkey.primary.service.ports.valkey | quote }}
   token_expire: {{ .Values.authorization_server.token_expire | quote }}
