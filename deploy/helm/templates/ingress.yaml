@@ -18,5 +18,5 @@ spec:
               service:
                 name: {{ .Release.Name }}-authorization-server
                 port:
-                  number: 80
+                  number: {{ .Values.authorization_server.service.port }}
 {{- end }}

@@ -13,4 +13,5 @@ spec:
     - protocol: TCP
       port: {{ .Values.authorization_server.service.port }}
       targetPort: 8080
-      
+      nodePort: {{ .Values.authorization_server.service.nodePort }}
+
