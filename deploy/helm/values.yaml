@@ -35,7 +35,7 @@ postgresql:
   auth:
     username: postgres
     password: postgres
-    
+
   primary:
     persistence:
       enabled: true
@@ -50,3 +50,9 @@ valkey:
     kind: Deployment
     persistence:
       enabled: false
+    service:
+      enabled: true
+      type: ClusterIP
+      ports:
+        valkey: 6379
+        sentinel: 26379
