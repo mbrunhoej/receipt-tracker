@@ -5,3 +5,4 @@ requests
 redis
 jwt
 bcrypt
+python-multipart
