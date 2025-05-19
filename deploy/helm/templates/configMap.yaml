@@ -4,9 +4,9 @@ metadata:
   name: {{ .Release.Name }}-authorization-server
   namespace: {{ .Release.Namespace }}
 data:
-  application_name: authorization-server
-  root_path: {{ .Values.authorization_server.root_path | quote }}
-  port: "8080"
-  cache_address: valkey-primary.{{ .Release.Namespace }}.svc.cluster.local
-  cache_port: {{ .Values.valkey.primary.service.ports.valkey | quote }}
-  token_expire: {{ .Values.authorization_server.token_expire | quote }}
+  APPLICATION_NAME: authorization-server
+  ROOT_PATH: {{ .Values.authorization_server.root_path | quote }}
+  PORT: "8080"
+  CACHE_ADDRESS: valkey-primary.{{ .Release.Namespace }}.svc.cluster.local
+  CACHE_PORT: {{ .Values.valkey.primary.service.ports.valkey | quote }}
+  TOKEN_EXPIRE: {{ .Values.authorization_server.token_expire | quote }}
