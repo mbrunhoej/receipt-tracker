@@ -12,7 +12,7 @@ authorization_server:
   enabled: true
   replicas: 1
   image:
-    registry: ghcr.io/matlerbru/receipt-tracker
+    registry: ghcr.io/matlerbru
     name: authorization-server
     tag: latest
     pullPolicy: IfNotPresent
