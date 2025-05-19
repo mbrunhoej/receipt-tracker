@@ -35,8 +35,6 @@ spec:
         {{- if .Values.authorization_server.hashingKey.generate }}
         - secretRef:
             name: authorization-server
-            keys:
-            - hashing-key
         {{- else }}
         - secretRef:
             name: {{ .Values.authorization_server.hashingKey.existingSecretName }}
