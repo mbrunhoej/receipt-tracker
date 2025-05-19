@@ -22,6 +22,7 @@ authorization_server:
     existingSecretName: authorization-server
     secretKey: hashing-key
   token_expire: 3600
+  root_path: /  
 
   service:
     enabled: true
