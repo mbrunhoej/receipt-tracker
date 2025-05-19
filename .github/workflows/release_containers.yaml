@@ -31,6 +31,8 @@ jobs:
             image_name="ghcr.io/${{ github.actor }}/$service_name:$version"
             docker build -t "$image_name" -f "$dir/Dockerfile" "$dir"
             docker push "$image_name"
+            docker tag "$image_name" "ghcr.io/${{ github.actor }}/$service_name:latest"
+            docker push "ghcr.io/${{ github.actor }}/$service_name:latest"
             image_list+="$service_name,"
           done
           image_list="${image_list%,}"
