@@ -15,7 +15,7 @@ authorization_server:
     registry: ghcr.io/matlerbru
     name: authorization-server
     tag: latest
-    pullPolicy: IfNotPresent
+    pullPolicy: Always
 
   hashingKey: 
     generate: true
