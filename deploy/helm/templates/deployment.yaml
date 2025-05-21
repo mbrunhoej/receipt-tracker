@@ -79,12 +79,12 @@ spec:
         {{- if eq .Values.file_vault.database.credentials.existingSecretName "" }}
         - secretRef:
             name: file-vault-postgresql
+            keys:
+            - USERNAME
+            - PASSWORD
         {{- else }}
         - secretRef:
             name: {{ .Values.file_vault.database.credentials.existingSecretName }}
-            keys:
-            - {{ .Values.file_vault.database.credentials.existingSecretUsernameKey }}
-            - {{ .Values.file_vault.database.credentials.existingSecretPasswordKey }}
         {{- end }}
         {{- if eq .Values.file_vault.object_storage.credentials.existingSecretName "" }}
         - secretRef:
@@ -92,9 +92,6 @@ spec:
         {{- else }}
         - secretRef:
             name: {{ .Values.file_vault.object_storage.credentials.existingSecretName }}
-            keys:
-            - {{ .Values.file_vault.object_storage.credentials.existingSecretAccessKey }}
-            - {{ .Values.file_vault.object_storage.credentials.existingSecretSecretKey }}
         {{- end }}
 ---
 apiVersion: apps/v1
@@ -137,7 +134,4 @@ spec:
         {{- else }}
         - secretRef:
             name: {{ .Values.user_manager.database.credentials.existingSecretName }}
-            keys:
-            - {{ .Values.user_manager.database.credentials.existingSecretUsernameKey }}
-            - {{ .Values.user_manager.database.credentials.existingSecretPasswordKey }}
         {{- end }}
