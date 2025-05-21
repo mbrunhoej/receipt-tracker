@@ -50,7 +50,7 @@ metadata:
   labels:
     app: {{ .Release.Name }}-file-vault
 spec:
-  replicas: {{ .Values.file-vault.replicas }}
+  replicas: {{ .Values.file_vault.replicas }}
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ .Release.Name }}-file-vault
@@ -61,10 +61,10 @@ spec:
     spec:
       containers:
       - name: file-vault
-        image: {{ .Values.file-vault.image.registry }}/{{ .Values.file-vault.image.name }}:{{ .Values.file-vault.image.tag }}
-        imagePullPolicy: {{ .Values.file-vault.image.pullPolicy }}
+        image: {{ .Values.file_vault.image.registry }}/{{ .Values.file_vault.image.name }}:{{ .Values.file_vault.image.tag }}
+        imagePullPolicy: {{ .Values.file_vault.image.pullPolicy }}
         ports:
-        - containerPort: {{ .Values.file-vault.service.port }}
+        - containerPort: {{ .Values.file_vault.service.port }}
         readinessProbe:
           httpGet:
             path: /
@@ -117,10 +117,10 @@ spec:
     spec:
       containers:
       - name: user-manager
-        image: {{ .Values.user-manager.image.registry }}/{{ .Values.user-manager.image.name }}:{{ .Values.user-manager.image.tag }}
-        imagePullPolicy: {{ .Values.user-manager.image.pullPolicy }}
+        image: {{ .Values.user_manager.image.registry }}/{{ .Values.user_manager.image.name }}:{{ .Values.user_manager.image.tag }}
+        imagePullPolicy: {{ .Values.user_manager.image.pullPolicy }}
         ports:
-        - containerPort: {{ .Values.user-manager.service.port }}
+        - containerPort: {{ .Values.user_manager.service.port }}
         readinessProbe:
           httpGet:
             path: /
@@ -132,13 +132,13 @@ spec:
         envFrom:
         - configMapRef:
             name: {{ .Release.Name }}-user-manager
-        {{- if eq .Values.file_vault.database.credentials.existingSecretName "" }}
+        {{- if eq .Values.user_manager.database.credentials.existingSecretName "" }}
         - secretRef:
             name: user-manager-postgresql
         {{- else }}
         - secretRef:
-            name: {{ .Values.file_vault.database.credentials.existingSecretName }}
+            name: {{ .Values.user_manager.database.credentials.existingSecretName }}
             keys:
-            - {{ .Values.file_vault.database.credentials.existingSecretUsernameKey }}
-            - {{ .Values.file_vault.database.credentials.existingSecretPasswordKey }}
+            - {{ .Values.user_manager.database.credentials.existingSecretUsernameKey }}
+            - {{ .Values.user_manager.database.credentials.existingSecretPasswordKey }}
         {{- end }}
