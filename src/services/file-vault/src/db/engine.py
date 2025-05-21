@@ -2,6 +2,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncEngine
 from sqlalchemy import text
 import functools
 import configuration
+import logging
 
 
 @functools.cache
@@ -14,10 +15,12 @@ def _get_connection_string():
 
 
 def get_engine(autocommit: bool = False) -> AsyncEngine:
+    connection_string = _get_connection_string()
+    logging.info(f"Creating engine with connection string: {connection_string.replace(configuration.database_password, '****')}")
     if autocommit:
         return create_async_engine(
-            _get_connection_string(),
+            connection_string,
             isolation_level="AUTOCOMMIT",
         )
     else:
-        return create_async_engine(_get_connection_string())
+        return create_async_engine(connection_string)

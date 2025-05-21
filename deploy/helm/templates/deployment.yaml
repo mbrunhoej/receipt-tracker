@@ -97,7 +97,6 @@ spec:
             - {{ .Values.file_vault.object_storage.credentials.existingSecretSecretKey }}
         {{- end }}
 ---
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
