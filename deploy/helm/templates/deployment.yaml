@@ -106,7 +106,7 @@ metadata:
   labels:
     app: {{ .Release.Name }}-user-manager
 spec:
-  replicas: {{ .Values.user-manager.replicas }}
+  replicas: {{ .Values.user_manager.replicas }}
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ .Release.Name }}-user-manager
