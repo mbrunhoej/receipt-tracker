@@ -50,7 +50,7 @@ metadata:
   labels:
     app: {{ .Release.Name }}-file-vault
 spec:
-  replicas: {{ .Values.authorization_server.replicas }}
+  replicas: {{ .Values.file-vault.replicas }}
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ .Release.Name }}-file-vault
@@ -61,10 +61,10 @@ spec:
     spec:
       containers:
       - name: file-vault
-        image: {{ .Values.authorization_server.image.registry }}/{{ .Values.authorization_server.image.name }}:{{ .Values.authorization_server.image.tag }}
-        imagePullPolicy: {{ .Values.authorization_server.image.pullPolicy }}
+        image: {{ .Values.file-vault.image.registry }}/{{ .Values.file-vault.image.name }}:{{ .Values.file-vault.image.tag }}
+        imagePullPolicy: {{ .Values.file-vault.image.pullPolicy }}
         ports:
-        - containerPort: {{ .Values.authorization_server.service.port }}
+        - containerPort: {{ .Values.file-vault.service.port }}
         readinessProbe:
           httpGet:
             path: /
@@ -106,7 +106,7 @@ metadata:
   labels:
     app: {{ .Release.Name }}-user-manager
 spec:
-  replicas: {{ .Values.authorization_server.replicas }}
+  replicas: {{ .Values.user-manager.replicas }}
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ .Release.Name }}-user-manager
@@ -117,10 +117,10 @@ spec:
     spec:
       containers:
       - name: user-manager
-        image: {{ .Values.authorization_server.image.registry }}/{{ .Values.authorization_server.image.name }}:{{ .Values.authorization_server.image.tag }}
-        imagePullPolicy: {{ .Values.authorization_server.image.pullPolicy }}
+        image: {{ .Values.user-manager.image.registry }}/{{ .Values.user-manager.image.name }}:{{ .Values.user-manager.image.tag }}
+        imagePullPolicy: {{ .Values.user-manager.image.pullPolicy }}
         ports:
-        - containerPort: {{ .Values.authorization_server.service.port }}
+        - containerPort: {{ .Values.user-manager.service.port }}
         readinessProbe:
           httpGet:
             path: /
