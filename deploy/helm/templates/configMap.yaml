@@ -5,11 +5,11 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   APPLICATION_NAME: authorization-server
-  ROOT_PATH: {{ tpl .Values.authorization_server.root_path | quote }}
+  ROOT_PATH: {{ tpl .Values.authorization_server.root_path . | quote }}
   PORT: "8080"
   CACHE_ADDRESS: valkey-primary.{{ .Release.Namespace }}.svc.cluster.local
-  CACHE_PORT: {{ tpl .Values.valkey.primary.service.ports.valkey | quote }}
-  TOKEN_EXPIRE: {{ tpl .Values.authorization_server.token_expire | quote }}
+  CACHE_PORT: {{ tpl (quote .Values.valkey.primary.service.ports.valkey) . }}
+  TOKEN_EXPIRE: {{ tpl (quote .Values.authorization_server.token_expire) . }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -18,15 +18,15 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   APPLICATION_NAME: file-vault
-  ROOT_PATH: {{ tpl .Values.authorization_server.root_path | quote }}
+  ROOT_PATH: {{ tpl .Values.authorization_server.root_path . | quote }}
   PORT: "8080"
-  DATABASE_NAME: {{ tpl .Values.file_vault.database.name | quote }}
-  DATABASE_ADDRESS: {{ tpl .Values.file_vault.database.address | quote }}
-  DATABASE_PORT: {{ tpl .Values.file_vault.database.port | quote }}
-  MINIO_BUCKET_NAME: {{ tpl .Values.file_vault.object_storage.bucket_name | quote }}
-  MINIO_ADDRESS: {{ tpl .Values.file_vault.object_storage.address | quote }}
-  MINIO_SECURE: {{ tpl .Values.file_vault.object_storage.secure | quote }}
-  MAX_FILES_PER_PRODUCT: {{ tpl .Values.file_vault.max_files_per_product | quote }}
+  DATABASE_NAME: {{ tpl .Values.file_vault.database.name . | quote }}
+  DATABASE_ADDRESS: {{ tpl .Values.file_vault.database.address . | quote }}
+  DATABASE_PORT: {{ tpl (quote .Values.file_vault.database.port) . }}
+  MINIO_BUCKET_NAME: {{ tpl .Values.file_vault.object_storage.bucket_name . | quote }}
+  MINIO_ADDRESS: {{ tpl (quote .Values.file_vault.object_storage.address) . }}
+  MINIO_SECURE: {{ tpl (quote .Values.file_vault.object_storage.secure) . }}
+  MAX_FILES_PER_PRODUCT: {{ tpl (quote .Values.file_vault.max_files_per_product) . }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -35,8 +35,8 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   APPLICATION_NAME: user-manager
-  ROOT_PATH: {{ tpl .Values.authorization_server.root_path | quote }}
+  ROOT_PATH: {{ tpl .Values.authorization_server.root_path . | quote }}
   PORT: "8080"
-  DATABASE_NAME: {{ tpl .Values.file_vault.database.name | quote }}
-  DATABASE_ADDRESS: {{ tpl .Values.file_vault.database.address | quote }}
-  DATABASE_PORT: {{ tpl .Values.file_vault.database.port | quote }}
+  DATABASE_NAME: {{ tpl .Values.file_vault.database.name . | quote }}
+  DATABASE_ADDRESS: {{ tpl .Values.file_vault.database.address . | quote }}
+  DATABASE_PORT: {{ tpl (quote .Values.file_vault.database.port) . }}
