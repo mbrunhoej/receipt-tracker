@@ -19,4 +19,18 @@ spec:
                 name: {{ .Release.Name }}-authorization-server
                 port:
                   number: {{ .Values.authorization_server.service.port }}
+          - path: /file-vault(/|$)(.*)
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-file-vault
+                port:
+                  number: {{ .Values.authorization_server.service.port }}
+          - path: /user-manager(/|$)(.*)
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-user-manager
+                port:
+                  number: {{ .Values.authorization_server.service.port }}
 {{- end }}

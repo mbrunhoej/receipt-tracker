@@ -14,4 +14,37 @@ spec:
       port: {{ .Values.authorization_server.service.port }}
       targetPort: 8080
       nodePort: {{ .Values.authorization_server.service.nodePort }}
-
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-file-vault
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-file-vault
+spec:
+  selector:
+    app.kubernetes.io/name: {{ .Release.Name }}-file-vault
+  type: {{ .Values.file_vault.service.type }}
+  ports:
+    - protocol: TCP
+      port: {{ .Values.file_vault.service.port }}
+      targetPort: 8080
+      nodePort: {{ .Values.file_vault.service.nodePort }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-user-manager
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-user-manager
+spec:
+  selector:
+    app.kubernetes.io/name: {{ .Release.Name }}-user-manager
+  type: {{ .Values.user_manager.service.type }}
+  ports:
+    - protocol: TCP
+      port: {{ .Values.user_manager.service.port }}
+      targetPort: 8080
+      nodePort: {{ .Values.user_manager.service.nodePort }}

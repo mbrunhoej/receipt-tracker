@@ -10,3 +10,33 @@ data:
   CACHE_ADDRESS: valkey-primary.{{ .Release.Namespace }}.svc.cluster.local
   CACHE_PORT: {{ .Values.valkey.primary.service.ports.valkey | quote }}
   TOKEN_EXPIRE: {{ .Values.authorization_server.token_expire | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-file-vault
+  namespace: {{ .Release.Namespace }}
+data:
+  APPLICATION_NAME: file-vault
+  ROOT_PATH: {{ .Values.authorization_server.root_path | quote }}
+  PORT: "8080"
+  DATABASE_NAME: {{ .Values.file_vault.database.name | quote }}
+  DATABASE_ADDRESS: {{ .Values.file_vault.database.address | quote }}
+  DATABASE_PORT: {{ .Values.file_vault.database.port | quote }}
+  MINIO_BUCKET_NAME: {{ .Values.file_vault.object_storage.bucket_name | quote }}
+  MINIO_ADDRESS: {{ .Values.file_vault.object_storage.address | quote }}
+  MINIO_SECURE: {{ .Values.file_vault.object_storage.secure | quote }}
+  MAX_FILES_PER_PRODUCT: {{ .Values.file_vault.max_files_per_product | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-user-manager
+  namespace: {{ .Release.Namespace }}
+data:
+  APPLICATION_NAME: user-manager
+  ROOT_PATH: {{ .Values.authorization_server.root_path | quote }}
+  PORT: "8080"
+  DATABASE_NAME: {{ .Values.file_vault.database.name | quote }}
+  DATABASE_ADDRESS: {{ .Values.file_vault.database.address | quote }}
+  DATABASE_PORT: {{ .Values.file_vault.database.port | quote }}

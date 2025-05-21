@@ -3,10 +3,68 @@
 file_vault:
   enabled: true
   replicas: 1
+  image:
+    registry: ghcr.io/matlerbru
+    name: file-vault
+    tag: latest
+    pullPolicy: Always
+
+  token_expire: 3600
+  root_path: /
+  max_files_per_product: 10
+
+  database:
+    name: file_vault
+    address: receipt-tracker-postgresql.{{ .Release.Namespace }}.svc.cluster.local
+    port: 5432
+    credentials: 
+      existingSecretName: ""
+      existingSecretUsernameKey: ""
+      existingSecretPasswordKey: ""
+
+  object_storage:
+    credentials: 
+      existingSecretName: ""
+      existingSecretAccessKey: ""
+      existingSecretSecretKey: ""
+    bucket_name: receipt-tracker
+    address: localhost:9000
+    secure: false
+
+  service:
+    enabled: true
+    type: ClusterIP
+    port: 80
+    nodePort: 
 
 user_manager:
   enabled: true
   replicas: 1
+
+  image:
+    registry: ghcr.io/matlerbru
+    name: user-manager
+    tag: latest
+    pullPolicy: Always
+
+  token_expire: 3600
+  root_path: /
+  max_files_per_product: 10
+
+  database:
+    name: user-manager
+    address: receipt-tracker-postgresql.{{ .Release.Namespace }}.svc.cluster.local
+    port: 5432
+    credentials: 
+      existingSecretName: ""
+      existingSecretUsernameKey: ""
+      existingSecretPasswordKey: ""
+
+  service:
+    enabled: true
+    type: ClusterIP
+    port: 80
+    nodePort:
 
 authorization_server:
   enabled: true
