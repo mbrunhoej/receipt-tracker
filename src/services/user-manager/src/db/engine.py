@@ -7,7 +7,7 @@ import logging
 
 @functools.cache
 def _get_connection_string():
-    user = configuration.database_user
+    user = configuration.database_username
     password = configuration.database_password
     address = configuration.database_address
     port = configuration.database_port
@@ -16,7 +16,7 @@ def _get_connection_string():
 
 def get_engine(autocommit: bool = False) -> AsyncEngine:
     connection_string = _get_connection_string()
-    logging.info(f"Creating engine with connection string: {connection_string.replace(configuration.database_password, '****')}")
+    logging.info(f"Creating engine with connection string: {connection_string.replace(configuration.database_password, '***')}")
     if autocommit:
         return create_async_engine(
             connection_string,
