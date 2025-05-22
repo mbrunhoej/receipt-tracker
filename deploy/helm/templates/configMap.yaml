@@ -40,3 +40,24 @@ data:
   DATABASE_NAME: {{ tpl .Values.file_vault.database.name . | quote }}
   DATABASE_ADDRESS: {{ tpl .Values.file_vault.database.address . | quote }}
   DATABASE_PORT: {{ tpl (quote .Values.file_vault.database.port) . }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-swagger
+  namespace: {{ .Release.Namespace }}
+data:
+  swagger.json: |
+    {
+      "swagger": "2.0",
+      "info": {
+        "title": "{{ .Release.Name }} API",
+        "version": "{{ .Chart.AppVersion }}"
+      },
+      "host": "{{ .Values.swagger.ingress.host }}",
+      "basePath": "/",
+      "schemes": [
+        "http"
+      ],
+      "paths": {}
+    }
