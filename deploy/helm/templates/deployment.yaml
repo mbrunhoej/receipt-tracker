@@ -175,6 +175,6 @@ spec:
       volumes:
         - name: spec
           configMap:
-            name: spec
+            name: {{ .Release.Name }}-swagger
 
 {{- end }}
