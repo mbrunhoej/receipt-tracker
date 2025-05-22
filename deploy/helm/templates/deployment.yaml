@@ -135,3 +135,38 @@ spec:
         - secretRef:
             name: {{ .Values.user_manager.database.credentials.existingSecretName }}
         {{- end }}
+---
+{{- if .Values.swagger.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-swagger
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-swagger
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Release.Name }}-swagger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ .Release.Name }}-swagger
+    spec:
+      containers:
+      - name: swagger
+        image: swaggerapi/swagger-ui:v5.22.0
+        imagePullPolicy: {{ .Values.authorization_server.image.pullPolicy }}
+        ports:
+        - containerPort: {{ .Values.authorization_server.service.port }}
+        readinessProbe:
+          httpGet:
+            path: /docs
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          successThreshold: 1
+          failureThreshold: 3
+
+{{- end }}

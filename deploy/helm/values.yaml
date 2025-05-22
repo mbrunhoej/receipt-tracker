@@ -88,10 +88,12 @@ authorization_server:
     port: 80
     nodePort: 
 
-ingress:
-  enabled: true
-  className: nginx
-  host: receipt-tracker.local
+  swagger:
+    enabled: true
+    ingress:
+      enabled: true
+      className: nginx
+      host: receipt-tracker.local
 
 postgresql:
   enabled: true

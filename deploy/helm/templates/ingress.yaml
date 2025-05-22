@@ -1,4 +1,4 @@
-{{- if .Values.ingress.enabled }}
+{{- if .Values.swagger.ingress.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -12,25 +12,11 @@ spec:
     - host: {{ .Values.ingress.host }}
       http:
         paths:
-          - path: /authorization-server(/|$)(.*)
+          - path: /
             pathType: Prefix
             backend:
               service:
-                name: {{ .Release.Name }}-authorization-server
+                name: {{ .Release.Name }}-swagger
                 port:
-                  number: {{ .Values.authorization_server.service.port }}
-          - path: /file-vault(/|$)(.*)
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ .Release.Name }}-file-vault
-                port:
-                  number: {{ .Values.authorization_server.service.port }}
-          - path: /user-manager(/|$)(.*)
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ .Release.Name }}-user-manager
-                port:
-                  number: {{ .Values.authorization_server.service.port }}
+                  name: http
 {{- end }}
