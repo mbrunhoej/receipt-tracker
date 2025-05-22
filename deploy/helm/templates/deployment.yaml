@@ -170,7 +170,7 @@ spec:
           failureThreshold: 3
         volumeMounts:
           - name: spec
-            mountPath: /usr/share/nginx/html/swagger.json
+            mountPath: /usr/share/nginx/html/docs/swagger.json
             subPath: swagger.json
       volumes:
         - name: spec
