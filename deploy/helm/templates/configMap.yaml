@@ -47,17 +47,16 @@ metadata:
   name: {{ .Release.Name }}-swagger
   namespace: {{ .Release.Namespace }}
 data:
-  swagger.json: |
-    {
-      "swagger": "2.0",
-      "info": {
-        "title": "{{ .Release.Name }} API",
-        "version": "{{ .Chart.AppVersion }}"
-      },
-      "host": "{{ .Values.swagger.ingress.host }}",
-      "basePath": "/",
-      "schemes": [
-        "http"
-      ],
-      "paths": {}
-    }
+  config.js: |
+    window.onload = () => {
+      window.ui = SwaggerUIBundle({
+        urls: [
+          { url: "http://{{ .Release.Name }}-authorization-server.{{ .Release.Namespace }}.svc.cluster.local/openapi.json", name: "authorization-server" },
+          { url: "http://{{ .Release.Name }}-user-manager.{{ .Release.Namespace }}.svc.cluster.local/openapi.json", name: "user-manager" },
+          { url: "http://{{ .Release.Name }}-file-vault.{{ .Release.Namespace }}.svc.cluster.local/openapi.json", name: "file-vault" }
+        ],
+        dom_id: "#swagger-ui",
+        layout: "BaseLayout"
+      });
+    };
+   

@@ -168,13 +168,10 @@ spec:
           periodSeconds: 10
           successThreshold: 1
           failureThreshold: 3
-        env:
-        - name: SWAGGER_JSON
-          value: /config/swagger.json
         volumeMounts:
           - name: spec
-            mountPath: /config/
-            subPath: swagger.json
+            mountPath: /usr/share/nginx/html/
+            subPath: config.js
       volumes:
         - name: spec
           configMap:
