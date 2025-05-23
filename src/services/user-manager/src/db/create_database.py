@@ -22,7 +22,7 @@ async def create_database() -> None:
 
         if not exists:
             logging.info(f"Creating database {configuration.database_name}")
-            query = text(f"CREATE DATABASE {configuration.database_name}")
+            query = text(f'CREATE DATABASE "{configuration.database_name}"')
             await conn.execute(query)
 
     await engine.dispose()
