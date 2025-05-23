@@ -170,6 +170,7 @@ spec:
         volumeMounts:
         - name: services
           mountPath: /services.yaml
+          subPath: services.yaml
           readOnly: true
       volumes:
       - name: services
@@ -177,3 +178,4 @@ spec:
           name: {{ .Release.Name }}-gateway
           items:
             - key: services.yaml
+              path: services.yaml
