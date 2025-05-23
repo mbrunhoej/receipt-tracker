@@ -91,7 +91,7 @@ authorization_server:
 ingress:
   enabled: true
   className: nginx
-  host: receipt-tracker.local
+  host: receipt-tracker.lan
 
 postgresql:
   enabled: true
