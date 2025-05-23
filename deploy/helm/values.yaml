@@ -80,7 +80,7 @@ authorization_server:
     existingSecretName: authorization-server
     secretKey: hashing-key
   token_expire: 3600
-  root_path: /authorization_server
+  root_path: /authorization-server
 
   service:
     enabled: true
