@@ -35,9 +35,9 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   APPLICATION_NAME: user-manager
-  ROOT_PATH: {{ tpl .Values.user-manager.root_path . | quote }}
+  ROOT_PATH: {{ tpl .Values.user_manager.root_path . | quote }}
   PORT: "8080"
-  DATABASE_NAME: {{ tpl .Values.user-manager.database.name . | quote }}
-  DATABASE_ADDRESS: {{ tpl .Values.user-manager.database.address . | quote }}
-  DATABASE_PORT: {{ tpl (quote .Values.user-manager.database.port) . }}
+  DATABASE_NAME: {{ tpl .Values.user_manager.database.name . | quote }}
+  DATABASE_ADDRESS: {{ tpl .Values.user_manager.database.address . | quote }}
+  DATABASE_PORT: {{ tpl (quote .Values.user_manager.database.port) . }}
 ---
