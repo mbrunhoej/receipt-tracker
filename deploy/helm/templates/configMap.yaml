@@ -41,22 +41,3 @@ data:
   DATABASE_ADDRESS: {{ tpl .Values.file_vault.database.address . | quote }}
   DATABASE_PORT: {{ tpl (quote .Values.file_vault.database.port) . }}
 ---
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: {{ .Release.Name }}-swagger
-  namespace: {{ .Release.Namespace }}
-data:
-  swagger-initializer.js: |
-    window.onload = () => {
-      window.ui = SwaggerUIBundle({
-        urls: [
-          { url: "http://{{ .Release.Name }}-authorization-server.{{ .Release.Namespace }}.svc.cluster.local/openapi.json", name: "authorization-server" },
-          { url: "http://{{ .Release.Name }}-user-manager.{{ .Release.Namespace }}.svc.cluster.local/openapi.json", name: "user-manager" },
-          { url: "http://{{ .Release.Name }}-file-vault.{{ .Release.Namespace }}.svc.cluster.local/openapi.json", name: "file-vault" }
-        ],
-        dom_id: "#swagger-ui",
-        layout: "BaseLayout"
-      });
-    };
-   
