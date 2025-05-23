@@ -29,6 +29,8 @@ async def get_file_count():
 async def get_file_count_by_product(product_id: str) -> int:
     engine = get_engine()
     async with engine.connect() as conn:
-        result = await conn.execute(select(func.count(File.id)).where(File.product_id == product_id))
+        result = await conn.execute(
+            select(func.count(File.id)).where(File.product_id == product_id)
+        )
         count = result.scalar_one()
     return count

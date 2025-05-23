@@ -93,6 +93,20 @@ ingress:
   className: nginx
   host: receipt-tracker.lan
 
+gateway:
+  replicas: 1
+  image:
+    registry: ghcr.io/matlerbru
+    name: gateway
+    tag: latest
+    pullPolicy: Always
+
+  service:
+    enabled: true
+    type: ClusterIP
+    port: 80
+    nodePort:
+
 postgresql:
   enabled: true
 

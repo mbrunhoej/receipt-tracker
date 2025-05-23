@@ -49,3 +49,20 @@ spec:
       targetPort: 8080
       nodePort: {{ .Values.user_manager.service.nodePort }}
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-gateway
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-gateway
+spec:
+  selector:
+    app.kubernetes.io/name: {{ .Release.Name }}-gateway
+  type: {{ .Values.gateway.service.type }}
+  ports:
+    - protocol: TCP
+      port: {{ .Values.gateway.service.port }}
+      targetPort: 8080
+      nodePort: {{ .Values.gateway.service.nodePort }}
+---

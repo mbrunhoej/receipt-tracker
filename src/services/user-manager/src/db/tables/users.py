@@ -12,12 +12,8 @@ class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str = Field(index=True, unique=True)
     password_hash: str = Field()
-    created_at: Optional[datetime] = Field(
-        default_factory=lambda: datetime.now()
-    )
-    updated_at: Optional[datetime] = Field(
-        default_factory=lambda: datetime.now()
-    )
+    created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now())
+    updated_at: Optional[datetime] = Field(default_factory=lambda: datetime.now())
 
 
 @event.listens_for(User, "before_update")

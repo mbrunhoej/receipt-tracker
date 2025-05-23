@@ -16,12 +16,8 @@ class File(SQLModel, table=True):
     name: str = Field()
     alias: str = Field()
     type: str = Field()
-    created_at: Optional[datetime] = Field(
-        default_factory=lambda: datetime.now()
-    )
-    updated_at: Optional[datetime] = Field(
-        default_factory=lambda: datetime.now()
-    )
+    created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now())
+    updated_at: Optional[datetime] = Field(default_factory=lambda: datetime.now())
 
 
 @event.listens_for(File, "before_update")

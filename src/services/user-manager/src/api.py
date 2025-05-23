@@ -16,8 +16,10 @@ import bcrypt
 
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
+
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode("utf-8")
+
 
 def validate_new_username(username: str) -> None:
     if not username.isalnum():
@@ -40,7 +42,7 @@ def validate_new_username(username: str) -> None:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Username must have a lenght of maximum 14 digits.",
         )
-    
+
 
 def validate_new_password(password: str) -> None:
     if len(password) < 6:
@@ -59,6 +61,7 @@ def validate_new_password(password: str) -> None:
             detail="Password must not contain empty space.",
         )
 
+
 @api.get("/")
 async def root() -> dict[str, str | int]:
     return {
@@ -67,11 +70,13 @@ async def root() -> dict[str, str | int]:
         "user_count": int(await db.queries.get_user_count()),
     }
 
+
 async def _create_user(username: str, password: str) -> None:
     validate_new_username(username)
     validate_new_password(password)
     hashed_password = hash_password(password)
     await db.queries.insert_user(username, hashed_password)
+
 
 @api.post("/user")
 async def create_user(data: Annotated[rf.NewUser, Depends()]) -> dict[str, str]:
@@ -84,7 +89,8 @@ async def create_user(data: Annotated[rf.NewUser, Depends()]) -> dict[str, str]:
         return {
             "error": str(e),
         }
-    
+
+
 @api.get("/user/hashed_password")
 async def get_hashed_password(user: str) -> dict[str, str]:
     try:

@@ -8,7 +8,6 @@ from db.tables.ensure_tables import ensure_tables
 import configuration
 
 
-
 async def initialize() -> None:
     logging.basicConfig(
         level=logging.DEBUG,

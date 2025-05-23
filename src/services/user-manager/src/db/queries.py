@@ -6,8 +6,10 @@ from sqlalchemy.future import select
 from sqlalchemy.orm import sessionmaker
 import logging
 
+
 def get_session() -> AsyncSession:
     return sessionmaker(get_engine(), class_=AsyncSession, expire_on_commit=False)()
+
 
 async def get_user_count():
     engine = get_engine()
@@ -15,6 +17,7 @@ async def get_user_count():
         result = await conn.execute(select(func.count(User.id)))
         count = result.scalar()
     return count
+
 
 async def insert_user(username: str, password_hash: str) -> User:
     async with get_session() as session:
@@ -28,9 +31,10 @@ async def insert_user(username: str, password_hash: str) -> User:
             await session.rollback()
             raise
 
-        #await session.refresh(user)
+        # await session.refresh(user)
         return user
-    
+
+
 async def get_user_credentials_from_database(username: str) -> str:
     async with get_session() as session:
         result = await session.execute(
@@ -39,5 +43,7 @@ async def get_user_credentials_from_database(username: str) -> str:
         hashed_password = result.scalar_one_or_none()
         if hashed_password is None:
             raise Exception(f"User {username} not found.")
-        logging.debug(f"User {username} found, fetched hashed password {hashed_password}.")
+        logging.debug(
+            f"User {username} found, fetched hashed password {hashed_password}."
+        )
         return hashed_password

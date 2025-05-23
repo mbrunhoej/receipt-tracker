@@ -4,11 +4,12 @@ import typing
 
 class Cache:
 
-    def __init__(self,
+    def __init__(
+        self,
         address: str,
         username: str = "default",
         password: str = "default",
-        port: int = 6379
+        port: int = 6379,
     ) -> None:
         self._address = address
         self._username = username
@@ -17,7 +18,9 @@ class Cache:
         self._connection: redis.Redis = redis.Redis()
 
     def connect(self) -> None:
-        connection = redis.Redis(host=self._address, port=self._port, decode_responses=True)
+        connection = redis.Redis(
+            host=self._address, port=self._port, decode_responses=True
+        )
         self._connection = connection
 
     def test_connection(self) -> bool:
@@ -27,7 +30,9 @@ class Cache:
         except redis.ConnectionError:
             return False
 
-    def set(self, token: str, key: str, value: typing.Any, expire: int | None = None) -> None:
+    def set(
+        self, token: str, key: str, value: typing.Any, expire: int | None = None
+    ) -> None:
         self._connection.set(f"{token}:{key}", value)
         if expire:
             self._connection.expire(f"{token}:{key}", expire, gt=True)

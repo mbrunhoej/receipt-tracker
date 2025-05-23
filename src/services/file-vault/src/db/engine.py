@@ -16,7 +16,9 @@ def _get_connection_string():
 
 def get_engine(autocommit: bool = False) -> AsyncEngine:
     connection_string = _get_connection_string()
-    logging.info(f"Creating engine with connection string: {connection_string.replace(configuration.database_password, '***')}")
+    logging.info(
+        f"Creating engine with connection string: {connection_string.replace(configuration.database_password, '***')}"
+    )
     if autocommit:
         return create_async_engine(
             connection_string,

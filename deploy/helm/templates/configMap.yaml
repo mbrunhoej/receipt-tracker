@@ -41,3 +41,20 @@ data:
   DATABASE_ADDRESS: {{ tpl .Values.user_manager.database.address . | quote }}
   DATABASE_PORT: {{ tpl (quote .Values.user_manager.database.port) . }}
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-gateway
+  namespace: {{ .Release.Namespace }}
+data:
+  services.yaml: |
+    {- if .Values.authorization_server.enabled }
+    authorization-server: authorization-server.{{ .Release.Namespace }}.svc.cluster.local:80
+    {- end }
+    {- if .Values.file_vault.enabled }
+    file-vault: file-vault.{{ .Release.Namespace }}.svc.cluster.local:80
+    {- end }
+    {- if .Values.user_manager.enabled }
+    user-manager: user-manager.{{ .Release.Namespace }}.svc.cluster.local:80
+    {- end }
+---
