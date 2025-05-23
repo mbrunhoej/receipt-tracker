@@ -47,7 +47,7 @@ metadata:
   name: {{ .Release.Name }}-swagger
   namespace: {{ .Release.Namespace }}
 data:
-  config.js: |
+  swagger-initializer.js: |
     window.onload = () => {
       window.ui = SwaggerUIBundle({
         urls: [
