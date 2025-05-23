@@ -25,12 +25,12 @@ spec:
               service:
                 name: {{ .Release.Name }}-file-vault
                 port:
-                  number: {{ .Values.authorization_server.service.port }}
+                  number: {{ .Values.file_vault.service.port }}
           - path: /user-manager(/|$)(.*)
             pathType: Prefix
             backend:
               service:
                 name: {{ .Release.Name }}-user-manager
                 port:
-                  number: {{ .Values.authorization_server.service.port }}
+                  number: {{ .Values.user_manager.service.port }}
 {{- end }}
