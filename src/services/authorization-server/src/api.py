@@ -14,7 +14,7 @@ import request_forms as rf
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
 
-@api.get("")
+@api.get("/")
 async def root() -> dict[str, str | int]:
     return {
         "version": configuration.version,

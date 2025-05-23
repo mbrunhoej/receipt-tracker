@@ -59,7 +59,7 @@ def validate_new_password(password: str) -> None:
             detail="Password must not contain empty space.",
         )
 
-@api.get("")
+@api.get("/")
 async def root() -> dict[str, str | int]:
     return {
         "version": configuration.version,
