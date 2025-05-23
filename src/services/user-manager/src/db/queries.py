@@ -36,7 +36,8 @@ async def get_user_credentials_from_database(username: str) -> str:
         result = await session.execute(
             select(User.password_hash).where(User.username == username)
         )
-        user = result.scalar_one_or_none()
-        if user is None:
+        hashed_password = result.scalar_one_or_none()
+        if hashed_password is None:
             raise Exception(f"User {username} not found.")
-        return user.password_hash
+        logging.debug(f"User {username} found, fetched hashed password {hashed_password}.")
+        return hashed_password
