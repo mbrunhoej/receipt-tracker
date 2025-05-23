@@ -21,14 +21,14 @@ spec:
         imagePullPolicy: {{ .Values.authorization_server.image.pullPolicy }}
         ports:
         - containerPort: {{ .Values.authorization_server.service.port }}
-        readinessProbe:
-          httpGet:
-            path: /
-            port: 8080
-          initialDelaySeconds: 5
-          periodSeconds: 10
-          successThreshold: 1
-          failureThreshold: 3
+        #readinessProbe:
+        #  httpGet:
+        #    path: /
+        #    port: 8080
+        #  initialDelaySeconds: 5
+        #  periodSeconds: 10
+        #  successThreshold: 1
+        #  failureThreshold: 3
         envFrom:
         - configMapRef:
             name: {{ .Release.Name }}-authorization-server
@@ -65,14 +65,14 @@ spec:
         imagePullPolicy: {{ .Values.file_vault.image.pullPolicy }}
         ports:
         - containerPort: {{ .Values.file_vault.service.port }}
-        readinessProbe:
-          httpGet:
-            path: /
-            port: 8080
-          initialDelaySeconds: 5
-          periodSeconds: 10
-          successThreshold: 1
-          failureThreshold: 3
+        #readinessProbe:
+        #  httpGet:
+        #    path: /
+        #    port: 8080
+        #  initialDelaySeconds: 5
+        #  periodSeconds: 10
+        #  successThreshold: 1
+        #  failureThreshold: 3
         envFrom:
         - configMapRef:
             name: {{ .Release.Name }}-file-vault
@@ -117,14 +117,14 @@ spec:
         imagePullPolicy: {{ .Values.user_manager.image.pullPolicy }}
         ports:
         - containerPort: {{ .Values.user_manager.service.port }}
-        readinessProbe:
-          httpGet:
-            path: /
-            port: 8080
-          initialDelaySeconds: 5
-          periodSeconds: 10
-          successThreshold: 1
-          failureThreshold: 3
+        #readinessProbe:
+        #  httpGet:
+        #    path: /
+        #    port: 8080
+        #  initialDelaySeconds: 5
+        #  periodSeconds: 10
+        #  successThreshold: 1
+        #  failureThreshold: 3
         envFrom:
         - configMapRef:
             name: {{ .Release.Name }}-user-manager
