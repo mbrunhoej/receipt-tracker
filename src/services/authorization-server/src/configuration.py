@@ -2,7 +2,10 @@ import os
 
 application_name = os.getenv("APPLICATION_NAME", "AuthorizationServer")
 root_path = os.getenv("ROOT_PATH", "/")
-version = os.getenv("VERSION", "0.0.0")
+
+with open("/VERSION", "r") as file:
+    version = file.read().strip()
+version = os.getenv("VERSION", version)
 port = int(os.getenv("PORT", 8080))
 cache_address = os.getenv("CACHE_ADDRESS")
 cache_port = int(os.getenv("CACHE_PORT", 6379))
