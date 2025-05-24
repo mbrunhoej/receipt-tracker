@@ -3,6 +3,6 @@ uvicorn
 pytest
 requests
 redis
-jwt
+python-jose
 bcrypt
 python-multipart

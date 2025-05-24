@@ -4,7 +4,7 @@ from typing import Annotated
 import configuration
 import requests
 from fastapi import FastAPI
-from jwt import jwt
+from jose import jwt
 import bcrypt
 import cache as cache
 import request_forms as rf
@@ -53,7 +53,7 @@ async def authenticate_user(user: str, password: str) -> str:
     if not _verify_password(password, hashed_password):
         raise Exception("Invalid credentials.")
     token = create_token(user)
-    cache.Cache(configuration.cache_address, configuration.cache_port).set(
+    cache.Cache(configuration.cache_address, port=configuration.cache_port).set(
         token, "user", user, expire=configuration.token_expire
     )
     return token

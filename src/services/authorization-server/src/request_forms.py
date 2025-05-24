@@ -1,7 +1,6 @@
 from typing import Annotated
 from fastapi import Form
 
-
 class Login:
 
     def __init__(
