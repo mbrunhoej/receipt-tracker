@@ -72,7 +72,7 @@ async def post_login(
         logging.error(f"Authentication failed for user {data.username}: {e}")
         return {"status": "error", "message": str(e)}
 
-@api.get("/introspect")
+@api.post("/introspect")
 async def introspect_token(
     token: Annotated[str, Depends(rf.TokenHeader)],
 ) -> dict[str, str | bool]:
