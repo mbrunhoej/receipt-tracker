@@ -10,7 +10,7 @@ data:
   CACHE_ADDRESS: valkey-primary.{{ .Release.Namespace }}.svc.cluster.local
   CACHE_PORT: {{ tpl (quote .Values.valkey.primary.service.ports.valkey) . }}
   TOKEN_EXPIRE: {{ tpl (quote .Values.authorization_server.token_expire) . }}
-  GATWAY_URL: gateway.{{ .Release.Namespace }}.svc.cluster.local:80
+  GATEWAY_URL: gateway.{{ .Release.Namespace }}.svc.cluster.local:80
 ---
 apiVersion: v1
 kind: ConfigMap
