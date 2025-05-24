@@ -50,12 +50,12 @@ metadata:
 data:
   services.yaml: |
     {{- if .Values.authorization_server.enabled }}
-    authorization-server: {{ .Release.Name }}-authorization-server.{{ .Release.Namespace }}.svc.cluster.local:80/authorization-server
+    authorization-server: {{ .Release.Name }}-authorization-server.{{ .Release.Namespace }}.svc.cluster.local:80
     {{- end }}
     {{- if .Values.file_vault.enabled }}
-    file-vault: {{ .Release.Name }}-file-vault.{{ .Release.Namespace }}.svc.cluster.local:80/fiel-vault
+    file-vault: {{ .Release.Name }}-file-vault.{{ .Release.Namespace }}.svc.cluster.local:80
     {{- end }}
     {{- if .Values.user_manager.enabled }}
-    user-manager: {{ .Release.Name }}-user-manager.{{ .Release.Namespace }}.svc.cluster.local:80/user-manager
+    user-manager: {{ .Release.Name }}-user-manager.{{ .Release.Namespace }}.svc.cluster.local:80
     {{- end }}
 ---
