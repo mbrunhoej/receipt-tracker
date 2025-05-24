@@ -34,7 +34,7 @@ async def gateway(service: str, path: str, request: Request):
     body = await request.json() if request.method in ["POST", "PUT", "PATCH"] else None
     headers = dict(request.headers)
     arguments = request.query_params
-    print(arguments)
+    logging.debug(arguments)
 
     response = await forward_request(
         "http://" + service_url, request.method, f"/{service}/{path}", body, headers
