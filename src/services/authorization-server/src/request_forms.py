@@ -17,3 +17,15 @@ class Login:
     ):
         self.username = username
         self.password = password
+
+class TokenHeader:
+
+    def __init__(
+        self,
+        *,
+        token: Annotated[
+            str,
+            Form(),
+        ],
+    ):
+        self.token = token

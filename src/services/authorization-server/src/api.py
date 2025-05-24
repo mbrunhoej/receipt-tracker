@@ -4,7 +4,7 @@ from typing import Annotated
 import configuration
 import requests
 from fastapi import FastAPI
-from jose import jwt
+from jose import jwt, JWTError
 import bcrypt
 import cache as cache
 import request_forms as rf
@@ -71,3 +71,19 @@ async def post_login(
     except Exception as e:
         logging.error(f"Authentication failed for user {data.username}: {e}")
         return {"status": "error", "message": str(e)}
+
+@api.get("/introspect")
+async def introspect_token(
+    token: Annotated[str, Depends(rf.TokenHeader)],
+) -> dict[str, str | bool]:
+    cache_instance = cache.Cache(configuration.cache_address, port=configuration.cache_port)
+    user = cache_instance.get(token, "user")
+    if not user:
+        return {"active": False}
+    
+    try:
+        jwt.decode(token, configuration.hashing_key, algorithms=["HS256"])
+        return {"active": True, "user": user}
+    except JWTError as e:
+        logging.error(f"Token introspection failed: {e}")
+        return {"active": False, "message": str(e)}
