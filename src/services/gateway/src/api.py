@@ -30,7 +30,7 @@ async def gateway(service: str, path: str, request: Request):
     headers = dict(request.headers)
 
     response = await forward_request(
-        service_url, request.method, f"/{path}", body, headers
+        "http://" + service_url, request.method, f"/{path}", body, headers
     )
 
     return JSONResponse(status_code=response.status_code, content=response.json())
