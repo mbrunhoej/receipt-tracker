@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi import HTTPException
 import httpx
+import logging
 
 
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
@@ -29,6 +30,7 @@ async def gateway(service: str, path: str, request: Request):
     body = await request.json() if request.method in ["POST", "PUT", "PATCH"] else None
     headers = dict(request.headers)
 
+    logging.debug("http://" + service_url, request.method, f"/{path}", body, headers)
     response = await forward_request(
         "http://" + service_url, request.method, f"/{path}", body, headers
     )
