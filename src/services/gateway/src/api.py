@@ -37,7 +37,7 @@ async def gateway(service: str, path: str, request: Request):
     logging.debug(arguments)
 
     response = await forward_request(
-        "http://" + service_url, request.method, f"/{service}/{path}", body, headers
+        "http://" + service_url, request.method, f"/{service}/{path}?{arguments}", body, headers
     )
 
     return JSONResponse(status_code=response.status_code, content=response.json())
