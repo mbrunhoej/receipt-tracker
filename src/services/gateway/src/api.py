@@ -25,6 +25,10 @@ async def forward_request(
 async def gateway(service: str, path: str, request: Request):
     if service not in configuration.services:
         raise HTTPException(status_code=404, detail="Service not found")
+    
+    logging.debug(service)
+    logging.debug(path)
+    logging.debug(request)
 
     service_url = configuration.services[service]
     body = await request.json() if request.method in ["POST", "PUT", "PATCH"] else None
