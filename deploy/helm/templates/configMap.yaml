@@ -7,7 +7,7 @@ data:
   APPLICATION_NAME: authorization-server
   ROOT_PATH: {{ tpl .Values.authorization_server.root_path . | quote }}
   PORT: "8080"
-  CACHE_ADDRESS: valkey-primary.{{ .Release.Namespace }}.svc.cluster.local
+  CACHE_ADDRESS: {{ .Release.Name }}-valkey-primary.{{ .Release.Namespace }}.svc.cluster.local
   CACHE_PORT: {{ tpl (quote .Values.valkey.primary.service.ports.valkey) . }}
   TOKEN_EXPIRE: {{ tpl (quote .Values.authorization_server.token_expire) . }}
   GATEWAY_URL: {{ .Release.Name }}-gateway.{{ .Release.Namespace }}.svc.cluster.local:80

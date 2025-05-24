@@ -1,5 +1,6 @@
 import redis
 import typing
+import logging
 
 
 class Cache:
@@ -18,6 +19,9 @@ class Cache:
         self._connection: redis.Redis = redis.Redis()
 
     def connect(self) -> None:
+        logging.debug(
+            f"Connecting to Redis at {self._address}:{self._port} with username {self._username}."
+        )
         connection = redis.Redis(
             host=self._address, port=self._port, decode_responses=True
         )
