@@ -1,6 +1,7 @@
 import configuration
 
-from fastapi import FastAPI, JSONResponse
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi import HTTPException
 import httpx
 from requests import Request
