@@ -1,10 +1,10 @@
 import configuration
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi import HTTPException
 import httpx
-from requests import Request
+
 
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
