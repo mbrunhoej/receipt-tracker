@@ -32,7 +32,8 @@ def _query_hashed_password(username: str) -> str:
         f"http://{configuration.gatway_url}/user-manager/user/hashed_password", params={"user": username}
     )
     if response.status_code != 200:
-        raise Exception(f"User {username} not found.")
+
+        raise Exception(str(response.json()))
     return response.json()["hashed_password"]
 
 
