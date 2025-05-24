@@ -74,13 +74,13 @@ async def post_login(
 
 @api.post("/introspect")
 async def introspect_token(
-    token: Annotated[str, Depends(rf.TokenHeader)],
+    data: Annotated[rf.TokenHeader, Depends(rf.TokenHeader)],
 ) -> dict[str, str | bool]:
     cache_instance = cache.Cache(configuration.cache_address, port=configuration.cache_port)
-    user = cache_instance.get(token, "user")
-    logging.debug(f"Introspecting token: {token}, user: {user}")
+    user = cache_instance.get(data.token, "user")
+    logging.debug(f"Introspecting token: {data.token}, user: {user}")
     if not user:
-        logging.warning(f"Token {token} not found in cache.")
+        logging.warning(f"Token {data.token} not found in cache.")
         return {"active": False, "message": "Token not found."}
     if not user:
         return {"active": False}
