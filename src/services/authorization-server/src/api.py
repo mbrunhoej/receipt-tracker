@@ -78,6 +78,10 @@ async def introspect_token(
 ) -> dict[str, str | bool]:
     cache_instance = cache.Cache(configuration.cache_address, port=configuration.cache_port)
     user = cache_instance.get(token, "user")
+    logging.debug(f"Introspecting token: {token}, user: {user}")
+    if not user:
+        logging.warning(f"Token {token} not found in cache.")
+        return {"active": False, "message": "Token not found."}
     if not user:
         return {"active": False}
     
