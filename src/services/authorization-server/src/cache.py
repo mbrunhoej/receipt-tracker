@@ -16,7 +16,7 @@ class Cache:
         self._username = username
         self._password = password
         self._port = port
-        self._connection: redis.Redis = redis.Redis()
+        self._connection: redis.Redis | None = None
 
     def connect(self) -> None:
         logging.debug(
@@ -28,6 +28,8 @@ class Cache:
         self._connection = connection
 
     def test_connection(self) -> bool:
+        if self._connection is None:
+            return False
         try:
             self._connection.ping()
             return True
@@ -37,9 +39,13 @@ class Cache:
     def set(
         self, token: str, key: str, value: typing.Any, expire: int | None = None
     ) -> None:
+        if self._connection is None:
+            return False
         self._connection.set(f"{token}:{key}", value)
         if expire:
             self._connection.expire(f"{token}:{key}", expire, gt=True)
 
     def get(self, token: str, key: str) -> typing.Any:
+        if self._connection is None:
+            return False
         return self._connection.get(f"{token}:{key}")
