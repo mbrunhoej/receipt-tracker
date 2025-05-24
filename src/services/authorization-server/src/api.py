@@ -29,7 +29,7 @@ def _verify_password(password: str, hashed_password: str) -> bool:
 # TODO make async
 def _query_hashed_password(username: str) -> str:
     response = requests.get(
-        "http://user-manager/user/hashed_password", params={"username": username}
+        f"http://{configuration.gatway_url}/user-manager/user/hashed_password", params={"username": username}
     )
     if response.status_code != 200:
         raise Exception(f"User {username} not found.")

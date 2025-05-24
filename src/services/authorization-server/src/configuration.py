@@ -14,3 +14,5 @@ hashing_key = os.getenv("HASHING_KEY", None)
 if hashing_key is None:
     raise ValueError("HASHING_KEY environment variable is not set.")
 token_expire = int(os.getenv("TOKEN_EXPIRE", 3600))
+
+gatway_url = os.getenv("GATEWAY_URL", "http://gateway:8080")
