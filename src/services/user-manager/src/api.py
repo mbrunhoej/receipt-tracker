@@ -21,7 +21,7 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode("utf-8")
 
 
-def validate_new_username(username: str) -> None:
+def validate_username(username: str) -> None:
     if not username.isalnum():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -44,7 +44,7 @@ def validate_new_username(username: str) -> None:
         )
 
 
-def validate_new_password(password: str) -> None:
+def validate_password(password: str) -> None:
     if len(password) < 6:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -72,8 +72,8 @@ async def root() -> dict[str, str | int]:
 
 
 async def _create_user(username: str, password: str) -> None:
-    validate_new_username(username)
-    validate_new_password(password)
+    validate_username(username)
+    validate_password(password)
     hashed_password = hash_password(password)
     await db.queries.insert_user(username, hashed_password)
 
@@ -94,6 +94,7 @@ async def create_user(data: Annotated[rf.NewUser, Depends()]) -> dict[str, str]:
 @api.get("/user/hashed_password")
 async def get_hashed_password(user: str) -> dict[str, str]:
     try:
+        logging.debug(f"Fetching hashed password for user: {user}")
         hashed_password = await db.queries.get_user_credentials_from_database(user)
         return {
             "hashed_password": hashed_password,
