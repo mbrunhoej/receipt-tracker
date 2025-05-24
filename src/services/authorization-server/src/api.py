@@ -34,7 +34,9 @@ def _query_hashed_password(username: str) -> str:
     if response.status_code != 200:
         logging.error(f"Failed to fetch hashed password for user {username}: {response.status_code} - {response.text}")
         raise Exception(str(response.json()))
-    return response.json()["hashed_password"]
+    hashed_password = response.json().get("hashed_password")
+    logging.debug(f"Fetched hashed password for user {username}: {hashed_password}")
+    return hashed_password
 
 
 def create_token(username: str) -> str:
