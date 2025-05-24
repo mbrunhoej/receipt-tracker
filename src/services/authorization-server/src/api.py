@@ -8,7 +8,7 @@ from jwt import jwt
 import bcrypt
 import cache as cache
 import request_forms as rf
-
+import logging
 
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
@@ -32,7 +32,7 @@ def _query_hashed_password(username: str) -> str:
         f"http://{configuration.gatway_url}/user-manager/user/hashed_password", params={"user": username}
     )
     if response.status_code != 200:
-
+        logging.error(f"Failed to fetch hashed password for user {username}: {response.status_code} - {response.text}")
         raise Exception(str(response.json()))
     return response.json()["hashed_password"]
 
@@ -61,7 +61,11 @@ async def authenticate_user(user: str, password: str) -> str:
 async def post_login(
     data: Annotated[rf.Login, Depends()],
 ) -> dict[str, str]:
-    return {
-        "status": "success",
-        "token": await authenticate_user(data.username, data.password),
-    }
+    try:
+        return {
+            "status": "success",
+            "token": await authenticate_user(data.username, data.password),
+        }
+    except Exception as e:
+        logging.error(f"Authentication failed for user {data.username}: {e}")
+        return {"status": "error", "message": str(e)}
