@@ -27,7 +27,8 @@ def validate_token(token: str) -> dict:
         headers={"accept": "application/json",
                  "Content-Type": "application/x-www-form-urlencoded"},
     )
-
+    print(response.text)
+    print(response.status_code)
     token_data = response.json()
     print(token_data)
     if response.status_code != 200:
