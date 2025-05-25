@@ -73,12 +73,12 @@ async def get_file_list(token: str, product_id: str) -> JSONResponse:
 
 
 @api.get("/file")
-async def get_file(token: str, id: str) -> StreamingResponse | JSONResponse:
+async def get_file(token: str, id: str) -> StreamingResponse:
     try:
         validate_token(token)
     except Exception as e:
         logging.error(f"Token validation failed: {e}")
-        return JSONResponse(status_code=401, content={"error": str(e)})
+        return StreamingResponse(status_code=401, content={"error": str(e)})
 
     file = await db.queries.get_file(id)
     file_object = object_storage.download_file(file.uuid)
