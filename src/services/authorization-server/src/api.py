@@ -6,7 +6,7 @@ import requests
 from fastapi import FastAPI
 from jose import jwt, JWTError
 import bcrypt
-import cache as cache
+from cache import Cache
 import request_forms as rf
 import logging
 
@@ -53,7 +53,9 @@ async def authenticate_user(user: str, password: str) -> str:
     if not _verify_password(password, hashed_password):
         raise Exception("Invalid credentials.")
     token = create_token(user)
-    cache.Cache(configuration.cache_address, port=configuration.cache_port).set(
+    cache = Cache(configuration.cache_address, port=configuration.cache_port)
+    cache.connect()
+    cache.set(
         token, "user", user, expire=configuration.token_expire
     )
     return token
@@ -76,8 +78,9 @@ async def post_login(
 async def introspect_token(
     data: Annotated[rf.TokenHeader, Depends(rf.TokenHeader)],
 ) -> dict[str, str | bool]:
-    cache_instance = cache.Cache(configuration.cache_address, port=configuration.cache_port)
-    user = cache_instance.get(data.token, "user")
+    cache = Cache(configuration.cache_address, port=configuration.cache_port)
+    cache.connect()
+    user = cache.get(data.token, "user")
     logging.debug(f"Introspecting token: {data.token}, user: {user}")
     if not user:
         logging.warning(f"Token {data.token} not found in cache.")

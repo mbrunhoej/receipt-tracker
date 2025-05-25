@@ -39,7 +39,12 @@ async def get_file_list_all() -> list[dict[str, str | int | datetime]]:
 
 
 @api.get("/files")
-async def get_file_list(product_id: str) -> list[dict[str, str | int | datetime]]:
+async def get_file_list(token: str, product_id: str) -> list[dict[str, str | int | datetime]]:
+
+    
+
+    TODO
+
     engine = db.queries.get_engine()
     async with engine.begin() as conn:
         result = await conn.execute(select(File).where(File.product_id == product_id))
