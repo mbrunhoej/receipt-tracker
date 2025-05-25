@@ -85,7 +85,8 @@ async def introspect_token(
         cache = Cache(configuration.cache_address, port=configuration.cache_port)
         cache.connect()
         user = cache.get(data.token, "user")
-        logging.debug(f"Introspecting token: {data.token}, user: {user}")
+        active = cache.get(data.token, "active")
+        logging.debug(f"Introspecting token: {data.token}, user: {user}, active: {active}")
         if not user:
             logging.warning(f"Token {data.token} not found in cache.")
             return JSONResponse(
