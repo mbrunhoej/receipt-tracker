@@ -20,7 +20,7 @@ import requests
 from fastapi.responses import JSONResponse
 
 def validate_token(token: str) -> dict:
-    response = requests.get(configuration.gatway_url + "/authorization-server/introspect", params={"token": token})
+    response = requests.get(f"http://{configuration.gatway_url}/authorization-server/introspect", params={"token": token})
     if response.status_code != 200:
         logging.error(f"Failed to introspect token: {response.status_code} - {response.text}")
         raise Exception(str({"error": "Invalid token"}))
