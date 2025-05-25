@@ -16,6 +16,20 @@ from db.tables.files import File
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, select, text
+import requests
+from fastapi.responses import JSONResponse
+
+def validate_token(token: str) -> dict:
+    response = requests.get(configuration.gatway_url + "/authentication-server/introspect", params={"token": token})
+    if response.status_code != 200:
+        logging.error(f"Failed to introspect token: {response.status_code} - {response.text}")
+        raise Exception(str({"error": "Invalid token"}))
+    token_data = response.json()
+    if not token_data.get("active"):
+        logging.error("Token is not active")
+        raise Exception(str({"error": "Token is not active"}))
+    return token_data
+    
 
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
@@ -39,11 +53,8 @@ async def get_file_list_all() -> list[dict[str, str | int | datetime]]:
 
 
 @api.get("/files")
-async def get_file_list(token: str, product_id: str) -> list[dict[str, str | int | datetime]]:
-
-    
-
-    TODO
+async def get_file_list(token: str, product_id: str) -> JSONResponse:
+    validate_token(token)
 
     engine = db.queries.get_engine()
     async with engine.begin() as conn:
@@ -52,11 +63,10 @@ async def get_file_list(token: str, product_id: str) -> list[dict[str, str | int
 
 
 @api.get("/file")
-async def get_file(uuid: str) -> StreamingResponse:
-    if not id.is_uuid(uuid):
-        return json.dumps({"error": "Invalid UUID"})
-    file = await db.queries.get_file(uuid)
-    file_object = object_storage.download_file(uuid)
+async def get_file(token: str, id: str) -> StreamingResponse:
+    validate_token(token)
+    file = await db.queries.get_file(id)
+    file_object = object_storage.download_file(file.uuid)
     return StreamingResponse(
         io.BytesIO(file_object),
         media_type="application/octet-stream",
@@ -81,8 +91,9 @@ async def get_file_data(uuid: str):
 
 @api.post("/file")
 async def post_file(
-    product_id: str, name: str, alias: str, file_obj: Annotated[bytes, fastapi.File()]
+    token: str, product_id: str, name: str, alias: str, file_obj: Annotated[bytes, fastapi.File()]
 ) -> dict[str, str | int]:
+    token_data = validate_token(token)
     if not id.is_uuid(product_id):
         return {"error": "Invalid UUID"}
 
@@ -94,15 +105,16 @@ async def post_file(
             "error": "Maximum number of files reached for this product",
             "max_files": configuration.max_files_per_product,
         }
-
+    
     uuid = id.generate_uuid()
     size = len(file_obj)
     logging.info(f"Uploading file: {uuid}")
     object_storage.upload_file(uuid, file_obj, size)
 
     file = File(
-        uuid=uuid,
         size=size,
+        uuid=uuid,
+        owner_id=token_data.get("id"),
         product_id=product_id,
         name=name,
         alias=alias,
@@ -118,17 +130,18 @@ async def post_file(
 
 
 @api.delete("/file")
-async def delete_file(uuid: str) -> dict[str, str | int]:
-    if not id.is_uuid(uuid):
-        return json.dumps({"error": "Invalid UUID"})
+async def delete_file(token: str, id: int) -> dict[str, str | int]:
+    validate_token(token)
+    
     try:
-        object_storage.delete_file(uuid)
+        file = await db.queries.get_file(id)
+        object_storage.delete_file(file.uuid)
     except Exception as e:
         logging.error(f"Error deleting file: {e}")
         return {"result": "error", "message": str(e)}
     engine = db.queries.get_engine()
     async with engine.begin() as conn:
-        await conn.execute(delete(File).where(File.uuid == uuid))
+        await conn.execute(delete(File).where(File.id == id))
     return {
         "result": "success",
     }

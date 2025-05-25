@@ -12,10 +12,10 @@ def get_session() -> AsyncSession:
     return sessionmaker(get_engine(), class_=AsyncSession, expire_on_commit=False)()
 
 
-async def get_file(uuid: str) -> File:
+async def get_file(id: int) -> File:
     async for session in get_session():
-        file = await session.execute(select(File).where(File.uuid == uuid))
-        return file.all()[0]
+        file = await session.execute(select(File).where(File.id == id))    
+    return file.all()[0]
 
 
 async def get_file_count():
