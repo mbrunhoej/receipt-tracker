@@ -9,6 +9,7 @@ import bcrypt
 from cache import Cache
 import request_forms as rf
 import logging
+from fastapi.responses import JSONResponse
 
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
@@ -79,21 +80,31 @@ async def post_login(
 @api.post("/introspect")
 async def introspect_token(
     data: Annotated[rf.TokenHeader, Depends(rf.TokenHeader)],
-) -> dict[str, str | bool]:
-    cache = Cache(configuration.cache_address, port=configuration.cache_port)
-    cache.connect()
-    user = cache.get(data.token, "user")
-    logging.debug(f"Introspecting token: {data.token}, user: {user}")
-    if not user:
-        logging.warning(f"Token {data.token} not found in cache.")
-        return {"active": False, "message": "Token not found."}
-    if not user:
-        return {"active": False}
+) -> JSONResponse:
+    try:
+        cache = Cache(configuration.cache_address, port=configuration.cache_port)
+        cache.connect()
+        user = cache.get(data.token, "user")
+        logging.debug(f"Introspecting token: {data.token}, user: {user}")
+        if not user:
+            logging.warning(f"Token {data.token} not found in cache.")
+            return JSONResponse(
+                status_code=404, content={"active": False, "message": "Token not found."}
+            )
+    except Exception as e:
+        logging.error(f"Cache error during introspection: {e}")
+        return JSONResponse(
+            status_code=500, content={"active": False, "message": "Cache error."}
+        )
 
     try:
         jwt.decode(data.token, configuration.hashing_key, algorithms=["HS256"])
         logging.debug(f"Token {data.token} is valid for user {user}.")
-        return {"active": True, "user": user}
+        return JSONResponse(
+            status_code=200, content={"active": True, "user": user}
+        )
     except JWTError as e:
         logging.error(f"Token introspection failed: {e}")
-        return {"active": False, "message": str(e)}
+        return JSONResponse(
+            status_code=401, content={"active": False, "message": str(e)}
+        )
