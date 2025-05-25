@@ -29,13 +29,14 @@ def validate_token(token: str) -> dict:
     )
 
     token_data = response.json()
+    print(token_data)
     if response.status_code != 200:
         logging.debug(
             f"Failed to introspect token for user {token_data.get('user', 'unknown')}: {response.status_code} - {response.text}"
         )
         raise Exception(f"Invalid token for user: {token_data.get('user', 'unknown')}")
     if not token_data.get("active"):
-        logging.error(f"Tokenfor user {token_data.get('user', 'unknown')} is not active")
+        logging.error(f"Token for user {token_data.get('user', 'unknown')} is not active")
         raise Exception("Token is not active")
     return token_data
 
