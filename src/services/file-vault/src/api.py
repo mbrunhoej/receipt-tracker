@@ -25,15 +25,14 @@ def validate_token(token: str) -> dict:
         f"http://{configuration.gatway_url}/authorization-server/introspect",
         params={"token": token},
     )
-    logging.debug(f"Introspect response: {response.status_code} - {response.text}")
-    if response.status_code != 200:
-        logging.error(
-            f"Failed to introspect token: {response.status_code} - {response.text}"
-        )
-        raise Exception("Invalid token")
     token_data = response.json()
+    if response.status_code != 200:
+        logging.debug(
+            f"Failed to introspect token for user {token_data.get('user', 'unknown')}: {response.status_code} - {response.text}"
+        )
+        raise Exception(f"Invalid token for user: {token_data.get('user', 'unknown')}")
     if not token_data.get("active"):
-        logging.error("Token is not active")
+        logging.error(f"Tokenfor user {token_data.get('user', 'unknown')} is not active")
         raise Exception("Token is not active")
     return token_data
 
