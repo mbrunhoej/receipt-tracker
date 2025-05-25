@@ -40,12 +40,16 @@ class Cache:
         self, token: str, key: str, value: typing.Any, expire: int | None = None
     ) -> None:
         if self._connection is None:
-            raise Exception("Cache connection is not established. Call connect() first.")
+            raise Exception(
+                "Cache connection is not established. Call connect() first."
+            )
         self._connection.set(f"{token}:{key}", value)
         if expire:
             self._connection.expire(f"{token}:{key}", expire, gt=True)
 
     def get(self, token: str, key: str) -> typing.Any:
         if self._connection is None:
-            raise Exception("Cache connection is not established. Call connect() first.")
+            raise Exception(
+                "Cache connection is not established. Call connect() first."
+            )
         return self._connection.get(f"{token}:{key}")

@@ -1,6 +1,7 @@
 from typing import Annotated
 from fastapi import Form
 
+
 class Login:
 
     def __init__(
@@ -17,6 +18,7 @@ class Login:
     ):
         self.username = username
         self.password = password
+
 
 class TokenHeader:
 

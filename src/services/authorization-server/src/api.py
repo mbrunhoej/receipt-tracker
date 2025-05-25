@@ -29,10 +29,13 @@ def _verify_password(password: str, hashed_password: str) -> bool:
 # TODO make async
 def _query_hashed_password(username: str) -> str:
     response = requests.get(
-        f"http://{configuration.gatway_url}/user-manager/user/hashed_password", params={"user": username}
+        f"http://{configuration.gatway_url}/user-manager/user/hashed_password",
+        params={"user": username},
     )
     if response.status_code != 200:
-        logging.error(f"Failed to fetch hashed password for user {username}: {response.status_code} - {response.text}")
+        logging.error(
+            f"Failed to fetch hashed password for user {username}: {response.status_code} - {response.text}"
+        )
         raise Exception(response.text)
     hashed_password = response.json().get("hashed_password")
     logging.debug(f"Fetched hashed password for user {username}: {hashed_password}")
@@ -55,9 +58,7 @@ async def authenticate_user(user: str, password: str) -> str:
     token = create_token(user)
     cache = Cache(configuration.cache_address, port=configuration.cache_port)
     cache.connect()
-    cache.set(
-        token, "user", user, expire=configuration.token_expire
-    )
+    cache.set(token, "user", user, expire=configuration.token_expire)
     return token
 
 
@@ -74,6 +75,7 @@ async def post_login(
         logging.error(f"Authentication failed for user {data.username}: {e}")
         return {"status": "error", "message": str(e)}
 
+
 @api.post("/introspect")
 async def introspect_token(
     data: Annotated[rf.TokenHeader, Depends(rf.TokenHeader)],
@@ -87,7 +89,7 @@ async def introspect_token(
         return {"active": False, "message": "Token not found."}
     if not user:
         return {"active": False}
-    
+
     try:
         jwt.decode(data.token, configuration.hashing_key, algorithms=["HS256"])
         return {"active": True, "user": user}

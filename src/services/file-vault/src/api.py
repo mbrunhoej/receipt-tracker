@@ -19,17 +19,23 @@ from sqlalchemy import delete, select, text
 import requests
 from fastapi.responses import JSONResponse
 
+
 def validate_token(token: str) -> dict:
-    response = requests.post(f"http://{configuration.gatway_url}/authorization-server/introspect", params={"token": token})
+    response = requests.post(
+        f"http://{configuration.gatway_url}/authorization-server/introspect",
+        params={"token": token},
+    )
     if response.status_code != 200:
-        logging.error(f"Failed to introspect token: {response.status_code} - {response.text}")
-        raise Exception(str({"error": "Invalid token"}))
+        logging.error(
+            f"Failed to introspect token: {response.status_code} - {response.text}"
+        )
+        raise Exception("Invalid token")
     token_data = response.json()
     if not token_data.get("active"):
         logging.error("Token is not active")
-        raise Exception(str({"error": "Token is not active"}))
+        raise Exception("Token is not active")
     return token_data
-    
+
 
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
@@ -54,7 +60,11 @@ async def get_file_list_all() -> list[dict[str, str | int | datetime]]:
 
 @api.get("/files")
 async def get_file_list(token: str, product_id: str) -> JSONResponse:
-    validate_token(token)
+    try:
+        validate_token(token)
+    except Exception as e:
+        logging.error(f"Token validation failed: {e}")
+        return JSONResponse(status_code=401, content={"error": str(e)})
 
     engine = db.queries.get_engine()
     async with engine.begin() as conn:
@@ -63,8 +73,13 @@ async def get_file_list(token: str, product_id: str) -> JSONResponse:
 
 
 @api.get("/file")
-async def get_file(token: str, id: str) -> StreamingResponse:
-    validate_token(token)
+async def get_file(token: str, id: str) -> StreamingResponse | JSONResponse:
+    try:
+        validate_token(token)
+    except Exception as e:
+        logging.error(f"Token validation failed: {e}")
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     file = await db.queries.get_file(id)
     file_object = object_storage.download_file(file.uuid)
     return StreamingResponse(
@@ -91,21 +106,33 @@ async def get_file_data(uuid: str):
 
 @api.post("/file")
 async def post_file(
-    token: str, product_id: str, name: str, alias: str, file_obj: Annotated[bytes, fastapi.File()]
-) -> dict[str, str | int]:
-    token_data = validate_token(token)
+    token: str,
+    product_id: str,
+    name: str,
+    alias: str,
+    file_obj: Annotated[bytes, fastapi.File()],
+) -> JSONResponse:
+    try:
+        token_data = validate_token(token)
+    except Exception as e:
+        logging.error(f"Token validation failed: {e}")
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     if not id.is_uuid(product_id):
-        return {"error": "Invalid UUID"}
+        return JSONResponse(status_code=400, content={"error": "Invalid product ID"})
 
     if (
         await db.queries.get_file_count_by_product(product_id)
         >= configuration.max_files_per_product
     ):
-        return {
-            "error": "Maximum number of files reached for this product",
-            "max_files": configuration.max_files_per_product,
-        }
-    
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "Maximum number of files reached for this product",
+                "max_files": configuration.max_files_per_product,
+            },
+        )
+
     uuid = id.generate_uuid()
     size = len(file_obj)
     logging.info(f"Uploading file: {uuid}")
@@ -124,15 +151,15 @@ async def post_file(
     async with get_session() as session:
         session.add(file)
         await session.commit()
-    return {
-        "result": "success",
-    }
+    return JSONResponse(
+        status_code=200, content={"result": "success", "file_id": file.id}
+    )
 
 
 @api.delete("/file")
-async def delete_file(token: str, id: int) -> dict[str, str | int]:
+async def delete_file(token: str, id: int) -> JSONResponse:
     validate_token(token)
-    
+
     try:
         file = await db.queries.get_file(id)
         object_storage.delete_file(file.uuid)
@@ -142,6 +169,7 @@ async def delete_file(token: str, id: int) -> dict[str, str | int]:
     engine = db.queries.get_engine()
     async with engine.begin() as conn:
         await conn.execute(delete(File).where(File.id == id))
-    return {
-        "result": "success",
-    }
+    return JSONResponse(
+        status_code=200,
+        content={"result": "success", "message": "File deleted successfully"},
+    )

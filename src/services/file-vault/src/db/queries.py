@@ -14,7 +14,7 @@ def get_session() -> AsyncSession:
 
 async def get_file(id: int) -> File:
     async for session in get_session():
-        file = await session.execute(select(File).where(File.id == id))    
+        file = await session.execute(select(File).where(File.id == id))
     return file.all()[0]
 
 
