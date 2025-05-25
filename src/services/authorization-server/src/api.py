@@ -86,7 +86,7 @@ async def introspect_token(
         return {"active": False}
     
     try:
-        jwt.decode(token, configuration.hashing_key, algorithms=["HS256"])
+        jwt.decode(data.token, configuration.hashing_key, algorithms=["HS256"])
         return {"active": True, "user": user}
     except JWTError as e:
         logging.error(f"Token introspection failed: {e}")

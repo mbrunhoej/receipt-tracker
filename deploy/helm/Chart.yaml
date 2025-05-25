@@ -2,7 +2,7 @@ apiVersion: v2
 name: receipt-tracker
 description: A simple system to track recipts and warranties
 type: application
-version: 0.1.40
+version: 0.1.41
 appVersion: "0.1.0"
 dependencies:
   - name: postgresql

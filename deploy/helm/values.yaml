@@ -124,6 +124,9 @@ valkey:
 
   architecture: standalone
 
+  auth:
+    enabled: false
+
   primary:
     kind: Deployment
     persistence:
