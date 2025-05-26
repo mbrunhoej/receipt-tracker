@@ -90,7 +90,7 @@ async def introspect_token(
         if not user:
             logging.warning(f"Token {data.token} not found in cache.")
             return JSONResponse(
-                status_code=404, content={"active": False, "message": "Token not found."}
+                status_code=401, content={"active": False, "message": "Token not found."}
             )
     except Exception as e:
         logging.error(f"Cache error during introspection: {e}")
