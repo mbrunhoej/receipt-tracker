@@ -45,7 +45,7 @@ class Cache:
             )
         self._connection.set(f"{token}:{key}", value)
         if expire:
-            self._connection.expire(f"{token}:{key}", expire, gt=True)
+            self._connection.expire(f"{token}:{key}", expire)
 
     def get(self, token: str, key: str) -> typing.Any:
         if self._connection is None:
