@@ -27,6 +27,9 @@ async def gateway(service: str, path: str, request: Request):
         raise HTTPException(status_code=404, detail="Service not found")
 
     logging.debug(f"Received request for service: {service}, path: {path}")
+    logging.debug(f"Request headers: {request.headers}")
+    logging.debug(f"Request query parameters: {request.query_params}")
+    logging.debug(f"Request body: {await request.body()}")
 
     service_url = configuration.services[service]
     body = await request.json() if request.method in ["POST", "PUT", "PATCH"] else None
