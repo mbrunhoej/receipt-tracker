@@ -82,6 +82,7 @@ async def introspect_token(
     data: Annotated[rf.TokenHeader, Depends(rf.TokenHeader)],
 ) -> JSONResponse:
     try:
+        logging.debug(f"Introspecting token: {data.token}")
         cache = Cache(configuration.cache_address, port=configuration.cache_port)
         cache.connect()
         user = cache.get(data.token, "user")
