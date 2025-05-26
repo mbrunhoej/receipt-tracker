@@ -27,6 +27,7 @@ def validate_token(token: str) -> dict:
         headers={"accept": "application/json",
                  "Content-Type": "application/x-www-form-urlencoded"},
     )
+    print(response.text)
     token_data = response.json()
     if response.status_code != 200:
         logging.debug(
@@ -75,7 +76,7 @@ async def get_file_list(token: str, product_id: str) -> JSONResponse:
 
 
 @api.get("/file")
-async def get_file(token: str, id: str) -> StreamingResponse:
+async def get_file(token: str, id: int) -> StreamingResponse:
     try:
         validate_token(token)
     except Exception as e:
