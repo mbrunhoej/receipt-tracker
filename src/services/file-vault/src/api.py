@@ -22,12 +22,10 @@ from fastapi.responses import JSONResponse
 
 def validate_token(token: str) -> dict:
     logging.debug(f"Validating token: {token}")
-    logging.debug(f" Sending introspection request to {configuration.gatway_url}/authorization-server/introspect")
+    logging.debug(f" Sending introspection request to http://{configuration.gatway_url}/authorization-server/introspect")
     response = requests.post(
         f"http://{configuration.gatway_url}/authorization-server/introspect",
         data=f"token={token}",
-        headers={"accept": "application/json"}
-                 #"Content-Type": "application/x-www-form-urlencoded"},
     )
     token_data = response.json()
     if response.status_code != 200:

@@ -32,7 +32,7 @@ async def gateway(service: str, path: str, request: Request):
     logging.debug(f"Request body: {await request.body()}")
 
     service_url = configuration.services[service]
-    body = await request.json() if request.method in ["POST", "PUT", "PATCH"] else None
+    body = await request.body() if request.method in ["POST", "PUT", "PATCH"] else None
     headers = dict(request.headers)
     arguments = request.query_params
 
