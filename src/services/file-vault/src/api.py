@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 def validate_token(token: str) -> dict:
     response = requests.post(
         f"http://{configuration.gatway_url}/authorization-server/introspect",
-        data={"token": token},
+        data=f"token={token}",
         headers={"accept": "application/json",
                  "Content-Type": "application/x-www-form-urlencoded"},
     )
