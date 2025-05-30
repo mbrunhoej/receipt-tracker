@@ -36,6 +36,7 @@ async def gateway(service: str, path: str, request: Request):
     service_url = configuration.services[service]
     headers = dict(request.headers)
     headers.pop("content-length", None)
+    headers.pop("accept", None)
     arguments = request.query_params
 
     logging.debug(
