@@ -107,6 +107,20 @@ gateway:
     port: 80
     nodePort:
 
+landingPage:
+  replicas: 1
+  image:
+    registry: ghcr.io/matlerbru
+    name: landing-page
+    tag: latest
+    pullPolicy: Always
+
+  service:
+    enabled: true
+    type: ClusterIP
+    port: 80
+    nodePort:
+
 postgresql:
   enabled: true
 

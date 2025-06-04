@@ -66,3 +66,20 @@ spec:
       targetPort: 8080
       nodePort: {{ .Values.gateway.service.nodePort }}
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-landing-page
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-landing-page
+spec:
+  selector:
+    app.kubernetes.io/name: {{ .Release.Name }}-landing-page
+  type: {{ .Values.landingPage.service.type }}
+  ports:
+    - protocol: TCP
+      port: {{ .Values.landingPage.service.port }}
+      targetPort: 8080
+      nodePort: {{ .Values.landingPage.service.nodePort }}
+---
