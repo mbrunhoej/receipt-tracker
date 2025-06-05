@@ -9,7 +9,7 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - host: {{ .Values.ingress.host }}
+    - host: docs.{{ .Values.ingress.host }}
       http:
         paths:
           - path: /authorization-server(/|$)(.*)
@@ -34,6 +34,27 @@ spec:
                 port:
                   number: {{ .Values.user_manager.service.port }}
           - path: /(/|$)(.*)
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-landing-page
+                port:
+                  number: {{ .Values.landingPage.service.port }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-docs
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          - path: /
             pathType: Prefix
             backend:
               service:
