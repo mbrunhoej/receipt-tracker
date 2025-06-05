@@ -33,7 +33,7 @@ spec:
                 name: {{ .Release.Name }}-user-manager
                 port:
                   number: {{ .Values.user_manager.service.port }}
-          - path: /
+          - path: /(/|$)(.*)
             pathType: Prefix
             backend:
               service:
