@@ -4,3 +4,6 @@ __pycache__/
 
 deploy/helm/charts/*
 deploy/helm/Chart.lock
+
+/**/node_modules
+/**/package-lock.json
