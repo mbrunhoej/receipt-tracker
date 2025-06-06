@@ -1,19 +1,103 @@
 <template>
-  <div id="app">
-    <h1>Hello from Vue in Docker!</h1>
+  <div class="min-h-screen flex items-center justify-center bg-gray-100">
+    <div class="w-full max-w-md bg-white p-8 rounded shadow">
+      <div class="mb-4">
+        <h1 class="text-2xl font-bold text-center" v-if="!isRegistering">Login</h1>
+        <h1 class="text-2xl font-bold text-center" v-else>Register</h1>
+      </div>
+
+      <form v-if="!isRegistering" @submit.prevent="handleLogin">
+        <div class="mb-4">
+          <label class="block text-gray-700">Login Username</label>
+          <input v-model="loginUsername" class="w-full px-3 py-2 border rounded" type="text" required />
+        </div>
+        <div class="mb-4">
+          <label class="block text-gray-700">Login Password</label>
+          <input v-model="loginPassword" class="w-full px-3 py-2 border rounded" type="password" required />
+        </div>
+        <button class="w-full bg-blue-500 text-white py-2 px-4 rounded hover:bg-blue-600" type="submit">
+          Login
+        </button>
+      </form>
+
+      <form v-else @submit.prevent="handleRegister">
+        <div class="mb-4">
+          <label class="block text-gray-700">Register Username</label>
+          <input v-model="registerUsername" class="w-full px-3 py-2 border rounded" type="text" required />
+        </div>
+        <div class="mb-4">
+          <label class="block text-gray-700">Register Password</label>
+          <input v-model="registerPassword" class="w-full px-3 py-2 border rounded" type="password" required />
+        </div>
+        <button class="w-full bg-green-500 text-white py-2 px-4 rounded hover:bg-green-600" type="submit">
+          Register
+        </button>
+      </form>
+
+      <p class="mt-4 text-center text-sm">
+        <span v-if="!isRegistering">Don't have an account?</span>
+        <span v-else>Already have an account?</span>
+        <button @click="isRegistering = !isRegistering" class="text-blue-500 hover:underline ml-1">
+          {{ isRegistering ? 'Login' : 'Register' }}
+        </button>
+      </p>
+    </div>
   </div>
 </template>
 
 <script>
 export default {
-  name: 'App'
-}
+  data() {
+    return {
+      apiBaseUrl: http://api.receipt-tracker.lan
+      loginUsername: '',
+      loginPassword: '',
+      registerUsername: '',
+      registerPassword: '',
+      isRegistering: false
+    };
+  },
+  methods: {
+    async handleLogin() {
+      try {
+        const response = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: this.loginUsername,
+            password: this.loginPassword
+          })
+        });
+        if (!response.ok) throw new Error('Login failed');
+        const data = await response.json();
+        alert('Logged in successfully!');
+      } catch (error) {
+        alert(`Login Error: ${error.message}`);
+      }
+    },
+    async handleRegister() {
+      try {
+        const response = await fetch('/api/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: this.registerUsername,
+            password: this.registerPassword
+          })
+        });
+        if (!response.ok) throw new Error('Registration failed');
+        const data = await response.json();
+        alert('Registered successfully!');
+      } catch (error) {
+        alert(`Registration Error: ${error.message}`);
+      }
+    }
+  }
+};
 </script>
 
 <style>
-#app {
-  font-family: Avenir, Helvetica, Arial, sans-serif;
-  text-align: center;
-  margin-top: 40px;
+body {
+  font-family: Arial, sans-serif;
 }
 </style>

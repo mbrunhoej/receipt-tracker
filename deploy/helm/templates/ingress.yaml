@@ -9,7 +9,7 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - host: docs.{{ .Values.ingress.host }}
+    - host: api.{{ .Values.ingress.host }}
       http:
         paths:
           - path: /authorization-server(/|$)(.*)
