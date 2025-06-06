@@ -85,7 +85,7 @@ export default {
           body: JSON.stringify({
             username: this.registerUsername,
             password: this.registerPassword
-          })
+          }),
           credentials: 'include'
         });
         if (!response.ok) throw new Error('Registration failed');
