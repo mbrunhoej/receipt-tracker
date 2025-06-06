@@ -10,9 +10,26 @@ from cache import Cache
 import request_forms as rf
 import logging
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+
 
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
+origins = [
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+    "http://api.receipt-tracker.lan",
+    "http://authorization-server",
+    "*"
+]
+
+api.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,          # Or ["*"] for all
+    allow_credentials=True,
+    allow_methods=["*"],            # e.g. ["GET", "POST"]
+    allow_headers=["*"],            # e.g. ["Content-Type", "Authorization"]
+)
 
 @api.get("/")
 async def root() -> dict[str, str | int]:

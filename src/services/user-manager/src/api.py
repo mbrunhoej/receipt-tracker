@@ -13,9 +13,26 @@ import request_forms as rf
 from typing import Annotated
 from fastapi import Depends, HTTPException, status
 import bcrypt
+from fastapi.middleware.cors import CORSMiddleware
+
 
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
+origins = [
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+    "http://api.receipt-tracker.lan",
+    "http://file-vault",
+    "*"
+]
+
+api.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,          # Or ["*"] for all
+    allow_credentials=True,
+    allow_methods=["*"],            # e.g. ["GET", "POST"]
+    allow_headers=["*"],            # e.g. ["Content-Type", "Authorization"]
+)
 
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode("utf-8")
