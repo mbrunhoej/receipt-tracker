@@ -26,6 +26,8 @@ origins = [
     "*"
 ]
 
+logging.info(f"Adding CORS middleware with origins: {origins}")
+
 api.add_middleware(
     CORSMiddleware,
     allow_origins=origins,          # Or ["*"] for all
