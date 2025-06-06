@@ -1,16 +1,19 @@
+import logging
+
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
+
 import uvicorn
 import asyncio
 import api
 import configuration
-import logging
 import configuration
 
 
 async def initialize() -> None:
-    logging.basicConfig(
-        level=logging.DEBUG,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    )
+    pass
 
 
 async def main() -> None:
