@@ -1,18 +1,20 @@
+import logging
+
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
+
 import uvicorn
 import asyncio
 import api
 import configuration
 from db.create_database import create_database
-import logging
 from db.tables.ensure_tables import ensure_tables
 import configuration
 
 
 async def initialize() -> None:
-    logging.basicConfig(
-        level=logging.DEBUG,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    )
     await create_database()
     await ensure_tables()
 
