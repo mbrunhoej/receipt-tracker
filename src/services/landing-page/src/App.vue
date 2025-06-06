@@ -60,7 +60,7 @@ export default {
   methods: {
     async handleLogin() {
       try {
-        const response = await fetch('/api/login', {
+        const response = await fetch(this.apiBaseUrl + '/authorization-server/token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -75,9 +75,10 @@ export default {
         alert(`Login Error: ${error.message}`);
       }
     },
+
     async handleRegister() {
       try {
-        const response = await fetch('/api/register', {
+        const response = await fetch(this.apiBaseUrl + '/user-manager/user', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
