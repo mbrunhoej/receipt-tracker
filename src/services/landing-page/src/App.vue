@@ -66,7 +66,8 @@ export default {
           body: JSON.stringify({
             username: this.loginUsername,
             password: this.loginPassword
-          })
+          },
+          credentials: 'include')
         });
         if (!response.ok) throw new Error('Login failed');
         const data = await response.json();
@@ -84,7 +85,9 @@ export default {
           body: JSON.stringify({
             username: this.registerUsername,
             password: this.registerPassword
-          })
+          },
+          credentials: 'include'
+        )
         });
         if (!response.ok) throw new Error('Registration failed');
         const data = await response.json();
