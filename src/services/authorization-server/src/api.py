@@ -16,20 +16,17 @@ from fastapi.middleware.cors import CORSMiddleware
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
 origins = [
-    "http://localhost:8080",
-    "http://127.0.0.1:8080",
     "http://api.receipt-tracker.lan",
-    "http://authorization-server"
 ]
 
 logging.info(f"Adding CORS middleware with origins: {origins}")
 
 api.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,          # Or ["*"] for all
+    allow_origins=origins,
     allow_credentials=True,
-    allow_methods=["*"],            # e.g. ["GET", "POST"]
-    allow_headers=["*"],            # e.g. ["Content-Type", "Authorization"]
+    allow_methods=["*"],
+    allow_headers=["*"], 
 )
 
 @api.get("/")
