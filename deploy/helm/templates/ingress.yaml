@@ -12,7 +12,7 @@ spec:
     - host: {{ .Values.ingress.host }}
       http:
         paths:
-          - path: '/api/authorization-server(/|$)(.*)
+          - path: /api/authorization-server(/|$)(.*)
             pathType: Prefix
             backend:
               service:
