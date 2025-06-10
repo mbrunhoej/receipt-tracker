@@ -60,6 +60,8 @@ export default {
   methods: {
     async handleLogin() {
       try {
+        console.log('Connecting to API at:', this.apiBaseUrl + '/authorization-server/token);
+        console.log('Attempting to log in with:', this.loginUsername, this.loginPassword);
         const response = await fetch(this.apiBaseUrl + '/authorization-server/token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
