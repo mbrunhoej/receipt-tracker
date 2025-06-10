@@ -16,10 +16,10 @@ from fastapi.middleware.cors import CORSMiddleware
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
 origins = [
-    "http://localhost:8080",
-    "http://127.0.0.1:8080",
-    "http://api.receipt-tracker.lan",
-    "http://authorization-server",
+    #"http://localhost:8080",
+    #"http://127.0.0.1:8080",
+    #"http://api.receipt-tracker.lan",
+    #"http://authorization-server",
     "*"
 ]
 
