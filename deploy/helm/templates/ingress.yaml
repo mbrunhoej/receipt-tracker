@@ -9,24 +9,24 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
-    - host: api.{{ .Values.ingress.host }}
+    - host: {{ .Values.ingress.host }}
       http:
         paths:
-          - path: /authorization-server(/|$)(.*)
+          - path: '/api/authorization-server(/|$)(.*)
             pathType: Prefix
             backend:
               service:
                 name: {{ .Release.Name }}-authorization-server
                 port:
                   number: {{ .Values.authorization_server.service.port }}
-          - path: /file-vault(/|$)(.*)
+          - path: /api/file-vault(/|$)(.*)
             pathType: Prefix
             backend:
               service:
                 name: {{ .Release.Name }}-file-vault
                 port:
                   number: {{ .Values.file_vault.service.port }}
-          - path: /user-manager(/|$)(.*)
+          - path: /api/user-manager(/|$)(.*)
             pathType: Prefix
             backend:
               service:
@@ -40,20 +40,6 @@ spec:
                 name: {{ .Release.Name }}-landing-page
                 port:
                   number: {{ .Values.landingPage.service.port }}
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: {{ .Release.Name }}
-  namespace: {{ .Release.Namespace }}
-  annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /
-spec:
-  ingressClassName: {{ .Values.ingress.className }}
-  rules:
-    - host: {{ .Values.ingress.host }}
-      http:
-        paths:
           - path: /
             pathType: Prefix
             backend:
@@ -61,4 +47,5 @@ spec:
                 name: {{ .Release.Name }}-landing-page
                 port:
                   number: {{ .Values.landingPage.service.port }}
+---
 {{- end }}

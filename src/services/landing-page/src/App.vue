@@ -49,7 +49,7 @@
 export default {
   data() {
     return {
-      apiBaseUrl: "http://api.receipt-tracker.lan",
+      apiBaseUrl: "http://receipt-tracker.lan",
       loginUsername: '',
       loginPassword: '',
       registerUsername: '',
@@ -60,7 +60,7 @@ export default {
   methods: {
     async handleLogin() {
       try {
-        console.log('Connecting to API at:', this.apiBaseUrl + '/authorization-server/token');
+        console.log('Connecting to API at:', this.apiBaseUrl + '/api/authorization-server/token');
         console.log('Attempting to log in with:', this.loginUsername, this.loginPassword);
         const response = await fetch(this.apiBaseUrl + '/authorization-server/token', {
           method: 'POST',
@@ -81,7 +81,7 @@ export default {
 
     async handleRegister() {
       try {
-        const response = await fetch(this.apiBaseUrl + '/user-manager/user', {
+        const response = await fetch(this.apiBaseUrl + '/api/user-manager/user', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
