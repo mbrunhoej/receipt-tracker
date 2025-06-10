@@ -62,7 +62,7 @@ export default {
       try {
         console.log('Connecting to API at:', this.apiBaseUrl + '/api/authorization-server/token');
         console.log('Attempting to log in with:', this.loginUsername, this.loginPassword);
-        const response = await fetch(this.apiBaseUrl + '/authorization-server/token', {
+        const response = await fetch(this.apiBaseUrl + '/api/authorization-server/token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
