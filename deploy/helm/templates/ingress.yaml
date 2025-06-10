@@ -5,35 +5,42 @@ metadata:
   name: {{ .Release.Name }}-docs
   namespace: {{ .Release.Namespace }}
   annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/rewrite-target: /
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
     - host: {{ .Values.ingress.host }}
       http:
         paths:
-          - path: "/api/authorization-server(/|$)(.*)"
+          - path: "/api/authorization-server/token"
             pathType: ImplementationSpecific
             backend:
               service:
                 name: {{ .Release.Name }}-authorization-server
                 port:
                   number: {{ .Values.authorization_server.service.port }}
-          - path: "/api/file-vault(/|$)(.*)"
+          - path: "/api/authorization-server/introspect"
             pathType: ImplementationSpecific
             backend:
               service:
-                name: {{ .Release.Name }}-file-vault
+                name: {{ .Release.Name }}-authorization-server
                 port:
-                  number: {{ .Values.file_vault.service.port }}
-          - path: "/api/user-manager(/|$)(.*)"
-            pathType: ImplementationSpecific
-            backend:
-              service:
-                name: {{ .Release.Name }}-user-manager
-                port:
-                  number: {{ .Values.user_manager.service.port }}
-          - path: "/(/|$)(.*)"
+                  number: {{ .Values.authorization_server.service.port }}
+          #- path: "/api/file-vault"
+          #  pathType: ImplementationSpecific
+          #  backend:
+          #    service:
+          #      name: {{ .Release.Name }}-file-vault
+          #      port:
+          #        number: {{ .Values.file_vault.service.port }}
+          #- path: "/api/user-manager(/|$)(.*)"
+          #  pathType: ImplementationSpecific
+          #  backend:
+          #    service:
+          #      name: {{ .Release.Name }}-user-manager
+          #      port:
+          #        number: {{ .Values.user_manager.service.port }}
+          - path: "/"
             pathType: ImplementationSpecific
             backend:
               service:
