@@ -40,12 +40,5 @@ spec:
                 name: {{ .Release.Name }}-landing-page
                 port:
                   number: {{ .Values.landingPage.service.port }}
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ .Release.Name }}-landing-page
-                port:
-                  number: {{ .Values.landingPage.service.port }}
 ---
 {{- end }}
