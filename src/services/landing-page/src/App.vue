@@ -64,8 +64,8 @@ export default {
         console.log('Attempting to log in with:', this.loginUsername, this.loginPassword);
         const response = await fetch(this.apiBaseUrl + '/api/authorization-server/token', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          headers: { 'Content-Type': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'},
+          body: new URLSearchParams({
             username: this.loginUsername,
             password: this.loginPassword
           }),
@@ -83,8 +83,8 @@ export default {
       try {
         const response = await fetch(this.apiBaseUrl + '/api/user-manager/user', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          headers: { 'Content-Type': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'},
+          body: new URLSearchParams({
             username: this.registerUsername,
             password: this.registerPassword
           }),
