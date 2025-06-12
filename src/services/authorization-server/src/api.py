@@ -45,7 +45,7 @@ def _verify_password(password: str, hashed_password: str) -> bool:
 # TODO make async
 def _query_hashed_password(username: str) -> str:
     response = requests.get(
-        f"https://{configuration.gatway_url}/user-manager/user/hashed_password",
+        f"http://{configuration.gatway_url}/user-manager/user/hashed_password",
         params={"user": username},
     )
     if response.status_code != 200:
