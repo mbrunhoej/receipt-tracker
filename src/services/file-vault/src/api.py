@@ -23,9 +23,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 def validate_token(token: str) -> dict:
     logging.debug(f"Validating token: {token}")
-    logging.debug(f" Sending introspection request to https://{configuration.gatway_url}/authorization-server/introspect")
+    logging.debug(f" Sending introspection request to http://{configuration.gatway_url}/authorization-server/introspect")
     response = requests.post(
-        f"https://{configuration.gatway_url}/authorization-server/introspect",
+        f"http://{configuration.gatway_url}/authorization-server/introspect",
         data=f"token={token}",
     )
     token_data = response.json()
@@ -43,7 +43,7 @@ logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
 origins = [
-    "https://api.receipt-tracker.lan",
+    "https://receipt-tracker.lan",
 ]
 
 logging.info(f"Adding CORS middleware with origins: {origins}")
