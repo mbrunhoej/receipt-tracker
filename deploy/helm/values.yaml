@@ -10,7 +10,7 @@ file_vault:
     pullPolicy: Always
 
   token_expire: 3600
-  root_path: /file-vault 
+  root_path: /api/file-vault
   max_files_per_product: 10
 
   database:
@@ -48,7 +48,7 @@ user_manager:
     pullPolicy: Always
 
   token_expire: 3600
-  root_path: /user-manager
+  root_path: /api/user-manager
   max_files_per_product: 10
 
   database:
@@ -80,7 +80,7 @@ authorization_server:
     existingSecretName: authorization-server
     secretKey: hashing-key
   token_expire: 3600
-  root_path: /authorization-server
+  root_path: /api/authorization-server
 
   service:
     enabled: true
