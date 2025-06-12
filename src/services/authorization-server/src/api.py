@@ -81,15 +81,16 @@ async def authenticate_user(user: str, password: str) -> str:
 @api.post("/token")
 async def post_login(
     data: Annotated[rf.Login, Depends()],
-) -> dict[str, str]:
+) -> JSONResponse:
     try:
-        return {
+        return JSONResponse({
             "status": "success",
             "token": await authenticate_user(data.username, data.password),
-        }
+            "expires_in": configuration.token_expire,
+        })
     except Exception as e:
         logging.error(f"Authentication failed for user {data.username}: {e}")
-        return {"status": "error", "message": str(e)}
+        return JSONResponse({"status": "error", "message": str(e)}, status_code=401)
 
 
 @api.post("/introspect")

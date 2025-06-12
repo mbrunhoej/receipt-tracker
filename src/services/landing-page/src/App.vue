@@ -64,7 +64,7 @@ export default {
         console.log('Attempting to log in with:', this.loginUsername, this.loginPassword);
         const response = await fetch(this.apiBaseUrl + '/api/authorization-server/token', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'},
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
             username: this.loginUsername,
             password: this.loginPassword
@@ -73,17 +73,22 @@ export default {
         });
         if (!response.ok) throw new Error('Login failed');
         const data = await response.json();
+        const token = data.token;
+        document.cookie = `token=${data.token}; path=/; max-age=${data.expires_in}; secure; samesite=strict`;
         alert('Logged in successfully!');
       } catch (error) {
         alert(`Login Error: ${error.message}`);
+        return;
       }
+
+
     },
 
     async handleRegister() {
       try {
         const response = await fetch(this.apiBaseUrl + '/api/user-manager/user', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'},
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded'},
           body: new URLSearchParams({
             username: this.registerUsername,
             password: this.registerPassword
