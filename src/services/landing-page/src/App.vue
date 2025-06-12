@@ -58,6 +58,45 @@ export default {
     };
   },
   methods: {
+
+    getCookie(name) {
+      const value = `; ${document.cookie}`;
+      const parts = value.split(`; ${name}=`);
+      if (parts.length === 2) return parts.pop().split(';').shift();
+      return null;
+    },
+
+    async introspectToken(token) {
+      try {
+        const response = await fetch(this.apiBaseUrl + '/api/authorization-server/introspect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ token }),
+          credentials: 'include'
+        });
+        if (!response.ok) throw new Error('Token introspection failed');
+        const data = await response.json();
+
+        if (data.active) {
+          this.isLoggedIn = true;
+          this.introspectedUsername = data.username || '(unknown)';
+        } else {
+          this.isLoggedIn = false;
+        }
+      } catch (error) {
+        console.error('Introspection Error:', error.message);
+        this.isLoggedIn = false;
+      }
+    },
+
+    handleLogout() {
+      // Clear cookie by setting expiration in the past
+      document.cookie = 'token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC; secure; samesite=strict';
+      this.isLoggedIn = false;
+      this.introspectedUsername = '';
+      alert('Logged out successfully!');
+    },
+  
     async handleLogin() {
       try {
         const response = await fetch(this.apiBaseUrl + '/api/authorization-server/token', {
@@ -98,7 +137,20 @@ export default {
         alert(`Registration Error: ${error.message}`);
       }
     }
+
+
+
+
+  },
+
+
+  mounted() {
+    const token = this.getCookie('token');
+    if (token) {
+      this.introspectToken(token);
+    }
   }
+
 };
 </script>
 
