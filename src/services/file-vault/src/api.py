@@ -39,7 +39,7 @@ def validate_token(token: str) -> dict:
         raise Exception("Token is not active")
     return token_data
 
-
+logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
 origins = [

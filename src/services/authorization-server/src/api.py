@@ -12,11 +12,11 @@ import logging
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-
+logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
 origins = [
-    "http://api.receipt-tracker.lan",
+    "http://receipt-tracker.lan",
 ]
 
 logging.info(f"Adding CORS middleware with origins: {origins}")
