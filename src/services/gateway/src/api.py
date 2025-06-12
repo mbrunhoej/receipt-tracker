@@ -46,7 +46,7 @@ async def gateway(service: str, path: str, request: Request):
     response = await forward_request(
         "http://" + service_url,
         request.method,
-        f"/{service}/{path}?{arguments}",
+        f"/{path}?{arguments}",
         body,
         headers,
     )
