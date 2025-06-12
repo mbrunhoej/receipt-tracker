@@ -49,7 +49,7 @@
 export default {
   data() {
     return {
-      apiBaseUrl: "http://receipt-tracker.lan",
+      apiBaseUrl: "https://receipt-tracker.lan",
       loginUsername: '',
       loginPassword: '',
       registerUsername: '',
