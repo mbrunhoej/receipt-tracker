@@ -92,6 +92,9 @@ ingress:
   enabled: true
   className: nginx
   host: receipt-tracker.lan
+  tls:
+    enabled: false
+    secretName: ""
 
 gateway:
   replicas: 1
