@@ -16,7 +16,7 @@ logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
 origins = [
-    "http://receipt-tracker.lan",
+    "https://receipt-tracker.lan",
 ]
 
 logging.info(f"Adding CORS middleware with origins: {origins}")
@@ -45,7 +45,7 @@ def _verify_password(password: str, hashed_password: str) -> bool:
 # TODO make async
 def _query_hashed_password(username: str) -> str:
     response = requests.get(
-        f"http://{configuration.gatway_url}/user-manager/user/hashed_password",
+        f"https://{configuration.gatway_url}/user-manager/user/hashed_password",
         params={"user": username},
     )
     if response.status_code != 200:
