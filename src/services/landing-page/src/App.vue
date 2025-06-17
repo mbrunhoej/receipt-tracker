@@ -2,8 +2,8 @@
   <div>
     <select v-model="currentComponent">
       <option value="login">A</option>
-      <option value="ComponentB">B</option>
-      <option value="ComponentC">C</option>
+      <!--<option value="ComponentB">B</option>-->
+      <!--<option value="ComponentC">C</option>-->
     </select>
 
     <component :is="currentComponent" />
@@ -12,14 +12,14 @@
 
 <script>
 import login from './components/Login.vue'
-import ComponentB from './components/ComponentB.vue'
-import ComponentC from './components/ComponentC.vue'
+//import ComponentB from './components/ComponentB.vue'
+//import ComponentC from './components/ComponentC.vue'
 
 export default {
   components: {
     login,
-    ComponentB,
-    ComponentC,
+  //  ComponentB,
+  //  ComponentC,
   },
   data() {
     return {
