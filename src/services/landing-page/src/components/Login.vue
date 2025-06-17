@@ -47,7 +47,7 @@
 
 <script>
 export default {
-  name: 'login',
+  name: 'Login',
   data() {
     return {
       apiBaseUrl: "https://receipt-tracker.lan",

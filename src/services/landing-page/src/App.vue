@@ -1,30 +1,17 @@
-<template>
-  <div>
-    <select v-model="currentComponent">
-      <option value="login">A</option>
-      <!--<option value="ComponentB">B</option>-->
-      <!--<option value="ComponentC">C</option>-->
-    </select>
+import { createRouter, createWebHistory } from 'vue-router'
+import Root from '../components/Root.vue'
+import Login from '../components/Login.vue'
+import About from '../components/About.vue'
 
-    <component :is="currentComponent" />
-  </div>
-</template>
+const routes = [
+  { path: '/', component: Root },
+  { path: '/login', component: Login },
+  { path: '/about', component: About }
+]
 
-<script>
-import login from './components/Login.vue'
-//import ComponentB from './components/ComponentB.vue'
-//import ComponentC from './components/ComponentC.vue'
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+})
 
-export default {
-  components: {
-    login,
-  //  ComponentB,
-  //  ComponentC,
-  },
-  data() {
-    return {
-      currentComponent: 'Login', // or 'ComponentB', 'ComponentC'
-    }
-  }
-}
-</script>
+export default router
