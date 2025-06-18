@@ -22,8 +22,8 @@
 
       <p class="mt-4 text-center text-sm">
         <span>Don't have an account?</span>
-        <button class="text-blue-500 hover:underline ml-1">
-          {{ isRegistering ? 'Login' : 'Register' }}
+        <button @click="redirectToRegister" class="text-blue-500 hover:underline ml-1">
+          {{ 'Register' }}
         </button>
       </p>
     </div>
@@ -64,7 +64,7 @@ export default {
       }
     },
 
-    async handleRegister() {
+    async redirectToRegister() {
       this.$router.push('/register')
     }
   },
