@@ -9,10 +9,12 @@ export default {
     const token = this.getCookie('token');
     if (token === null) {
       this.$router.push('/login')
+      return;
     } 
     const username = this.introspectToken(token);
     if (username === null) {
       this.$router.push('/login')
+      return;
     }
     this.$router.push('/home');
   },
