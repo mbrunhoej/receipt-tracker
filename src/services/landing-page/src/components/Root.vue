@@ -6,11 +6,17 @@
 export default {
   name: 'Root',
   mounted() {
-    this.$router.push('/login')
-  }
-}
-</script>
-
+    const token = this.getCookie('token');
+    if (token === null) {
+      this.$router.push('/login')
+    } 
+    const username = this.introspectToken(token);
+    if (username === null) {
+      this.$router.push('/login')
+    }
+    this.$router.push('/home');
+  },
+  methods: {
     getCookie(name) {
       const value = `; ${document.cookie}`;
       const parts = value.split(`; ${name}=`);
@@ -30,20 +36,15 @@ export default {
         const data = await response.json();
 
         if (data.active) {
-          this.isLoggedIn = true;
-          this.introspectedUsername = data.username || '(unknown)';
+          return data.username || '(unknown)';
         } else {
-          this.isLoggedIn = false;
+          return null;
         }
       } catch (error) {
         console.error('Introspection Error:', error.message);
-        this.isLoggedIn = false;
+        return null;
       }
-    },
-
-      //mounted() {
-  //  const token = this.getCookie('token');
-  //  if (token) {
-  //    this.introspectToken(token);
-  //  }
-  //}
+    }
+  }
+}
+</script>
