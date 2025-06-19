@@ -9,11 +9,11 @@
       <form @submit.prevent="handleLogin">
         <div class="mb-4">
           <label class="block text-gray-700">Login Username</label>
-          <input v-model="loginUsername" class="w-full px-3 py-2 border rounded" type="text" required />
+          <input v-model="username" class="w-full px-3 py-2 border rounded" type="text" required />
         </div>
         <div class="mb-4">
           <label class="block text-gray-700">Login Password</label>
-          <input v-model="loginPassword" class="w-full px-3 py-2 border rounded" type="password" required />
+          <input v-model="password" class="w-full px-3 py-2 border rounded" type="password" required />
         </div>
         <button class="w-full bg-blue-500 text-white py-2 px-4 rounded hover:bg-blue-600" type="submit">
           Login
@@ -48,8 +48,8 @@ export default {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
-            username: this.loginUsername,
-            password: this.loginPassword
+            username: this.username,
+            password: this.password
           }),
           credentials: 'include'
         });

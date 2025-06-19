@@ -32,8 +32,10 @@ export default {
           body: new URLSearchParams({ token }),
           credentials: 'include'
         });
-        if (!response.ok) throw new Error('Token introspection failed');
-        const data = await response.json();
+        if (!response.ok) {
+          console.error('Introspection failed:', response.statusText);
+          return null;
+        }
 
         if (data.active) {
           return data.username || '(unknown)';
