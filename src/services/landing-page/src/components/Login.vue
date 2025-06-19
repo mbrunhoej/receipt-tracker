@@ -57,7 +57,6 @@ export default {
         const data = await response.json();
         const token = data.token;
         document.cookie = `token=${data.token}; path=/; max-age=${data.expires_in}; secure; samesite=strict`;
-        alert('Logged in successfully!');
         this.$router.push('/home');
       } catch (error) {
         alert(`Login Error: ${error.message}`);
