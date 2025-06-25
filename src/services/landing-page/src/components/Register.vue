@@ -60,10 +60,10 @@ export default {
       } catch (error) {
         alert(`Registration Error: ${error.message}`);
       }
+    },
+    async redirectToLogin() {
+      this.$router.push('/login')
     }
-  },
-  async redirectToLogin() {
-    this.$router.push('/login')
   }
 };
 </script>
