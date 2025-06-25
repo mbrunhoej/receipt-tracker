@@ -3,7 +3,7 @@
     <div class="w-full max-w-md bg-white p-8 rounded shadow">
 
       <p class="mt-4 text-center text-sm">
-        <button @click="handleSignOut" class="text-blue-500 hover:underline ml-1">
+        <button @click="SignOut" class="text-blue-500 hover:underline ml-1">
           {{ 'Logout' }}
         </button>
       </p>
@@ -14,8 +14,13 @@
 <script>
 export default {
   name: 'Home',
+  data() {
+    return {
+      apiBaseUrl: "https://receipt-tracker.lan",
+    };
+  },
   methods: {
-    handleSignOut() {
+    SignOut() {
       document.cookie = "token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
       this.$router.push('/')
     }
