@@ -1,10 +1,6 @@
 <template>
   <div class="min-h-screen flex items-center justify-center bg-gray-100">
     <div class="w-full max-w-md bg-white p-8 rounded shadow">
-      <div class="mb-4">
-        <h1 class="text-2xl font-bold text-center" v-if="!isRegistering">Login</h1>
-        <h1 class="text-2xl font-bold text-center" v-else>Register</h1>
-      </div>
 
       <form @submit.prevent="handleLogin">
         <div class="mb-4">

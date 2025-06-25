@@ -1,9 +1,13 @@
 <template>
-  <div class="p-4 text-center">
-    <h1 class="text-2xl font-semibold mb-4">Welcome!</h1>
-    <button @click="handleSignOut" class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">
-      Sign Out
-    </button>
+  <div class="min-h-screen flex items-center justify-center bg-gray-100">
+    <div class="w-full max-w-md bg-white p-8 rounded shadow">
+
+      <p class="mt-4 text-center text-sm">
+        <button @click="handleSignOut" class="text-blue-500 hover:underline ml-1">
+          {{ 'Logout' }}
+        </button>
+      </p>
+    </div>
   </div>
 </template>
 
@@ -15,8 +19,8 @@ export default {
       document.cookie = "token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
       this.$router.push('/')
     }
-  }
-}
+  },
+};
 </script>
 
 <style>
