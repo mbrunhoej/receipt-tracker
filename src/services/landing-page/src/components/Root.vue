@@ -2,57 +2,54 @@
   <div></div>
 </template>
 
-<script>
-export default {
-  name: 'Root',
-  async mounted() {
-    const token = this.getCookie('token');
-    if (token === null) {
-      this.$router.push('/login');
-      return;
-    }
+<script lang="ts" setup>
+import { onMounted } from 'vue';
+import { useRouter } from 'vue-router';
 
-    const username = await this.introspectToken(token);
-    if (username === null) {
-      this.$router.push('/login');
-      return;
-    }
+const router = useRouter();
 
-    this.$router.push('/home');
-  },
-  methods: {
-    getCookie(name) {
-      const value = `; ${document.cookie}`;
-      const parts = value.split(`; ${name}=`);
-      if (parts.length === 2) return parts.pop().split(';').shift();
+onMounted(async () => {
+  const token = getCookie('token');
+  if (!token) {
+    router.push('/login');
+    return;
+  }
+
+  const username = await introspectToken(token);
+  if (!username) {
+    router.push('/login');
+    return;
+  }
+
+  router.push('/home');
+});
+
+function getCookie(name: string): string | null {
+  const value = `; ${document.cookie}`;
+  const parts = value.split(`; ${name}=`);
+  if (parts.length === 2) return parts.pop()?.split(';').shift() || null;
+  return null;
+}
+
+async function introspectToken(token: string): Promise<string | null> {
+  try {
+    const response = await fetch('/api/authorization-server/introspect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token }),
+      credentials: 'include'
+    });
+
+    if (!response.ok) {
+      console.error('Introspection failed:', response.statusText);
       return null;
-    },
-
-    async introspectToken(token) {
-      try {
-        const response = await fetch('/api/authorization-server/introspect', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ token }),
-          credentials: 'include'
-        });
-
-        if (!response.ok) {
-          console.error('Introspection failed:', response.statusText);
-          return null;
-        }
-
-        const data = await response.json();
-        if (data.active) {
-          return data.username || '(unknown)';
-        } else {
-          return null;
-        }
-      } catch (error) {
-        console.error('Introspection Error:', error.message);
-        return null;
-      }
     }
+
+    const data = await response.json();
+    return data.active ? data.username ?? '(unknown)' : null;
+  } catch (error: any) {
+    console.error('Introspection error:', error.message);
+    return null;
   }
 }
 </script>
