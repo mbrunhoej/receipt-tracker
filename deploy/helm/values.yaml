@@ -66,6 +66,35 @@ user_manager:
     port: 80
     nodePort:
 
+receipt_manager:
+  enabled: true
+  replicas: 1
+
+  image:
+    registry: ghcr.io/matlerbru
+    name: receipt-manager
+    tag: latest
+    pullPolicy: Always
+
+  token_expire: 3600
+  root_path: /api/receipt-manager
+  max_files_per_product: 10
+
+  database:
+    name: receipt-manager
+    address: receipt-tracker-postgresql.{{ .Release.Namespace }}.svc.cluster.local
+    port: 5432
+    credentials: 
+      existingSecretName: ""
+      existingSecretUsernameKey: ""
+      existingSecretPasswordKey: ""
+
+  service:
+    enabled: true
+    type: ClusterIP
+    port: 80
+    nodePort:
+
 authorization_server:
   enabled: true
   replicas: 1

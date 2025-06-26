@@ -139,6 +139,48 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  name: {{ .Release.Name }}-receipt-manager
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-receipt-manager
+spec:
+  replicas: {{ .Values.receipt_manager.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Release.Name }}-receipt-manager
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ .Release.Name }}-receipt-manager
+    spec:
+      containers:
+      - name: receipt-manager
+        image: {{ .Values.receipt_manager.image.registry }}/{{ .Values.receipt_manager.image.name }}:{{ .Values.receipt_manager.image.tag }}
+        imagePullPolicy: {{ .Values.receipt_manager.image.pullPolicy }}
+        ports:
+        - containerPort: {{ .Values.receipt_manager.service.port }}
+        #readinessProbe:
+        #  httpGet:
+        #    path: /
+        #    port: 8080
+        #  initialDelaySeconds: 5
+        #  periodSeconds: 10
+        #  successThreshold: 1
+        #  failureThreshold: 3
+        envFrom:
+        - configMapRef:
+            name: {{ .Release.Name }}-receipt-manager
+        {{- if eq .Values.receipt_manager.database.credentials.existingSecretName "" }}
+        - secretRef:
+            name: receipt-manager-postgresql
+        {{- else }}
+        - secretRef:
+            name: {{ .Values.receipt_manager.database.credentials.existingSecretName }}
+        {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
   name: {{ .Release.Name }}-gateway
   namespace: {{ .Release.Namespace }}
   labels:

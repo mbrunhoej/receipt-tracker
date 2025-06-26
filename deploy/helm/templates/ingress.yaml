@@ -40,6 +40,13 @@ spec:
                 name: {{ .Release.Name }}-user-manager
                 port:
                   number: {{ .Values.user_manager.service.port }}
+          - path: "/api/receipt-manager/(.*)"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: {{ .Release.Name }}-receipt-manager
+                port:
+                  number: {{ .Values.receipt_manager.service.port }}
           - path: "/login/(.*)"
             pathType: ImplementationSpecific
             backend:
