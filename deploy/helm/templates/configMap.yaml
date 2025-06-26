@@ -46,7 +46,7 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ .Release.Name }}-recept-manager
+  name: {{ .Release.Name }}-receipt-manager
   namespace: {{ .Release.Namespace }}
 data:
   APPLICATION_NAME: user-manager
