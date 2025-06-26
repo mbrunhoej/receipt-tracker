@@ -5,17 +5,19 @@
 <script>
 export default {
   name: 'Root',
-  mounted() {
+  async mounted() {
     const token = this.getCookie('token');
     if (token === null) {
-      this.$router.push('/login')
-      return;
-    } 
-    const username = await this.introspectToken(token);
-    if (username === null) {
-      this.$router.push('/login')
+      this.$router.push('/login');
       return;
     }
+
+    const username = await this.introspectToken(token);
+    if (username === null) {
+      this.$router.push('/login');
+      return;
+    }
+
     this.$router.push('/home');
   },
   methods: {
@@ -34,11 +36,13 @@ export default {
           body: new URLSearchParams({ token }),
           credentials: 'include'
         });
+
         if (!response.ok) {
           console.error('Introspection failed:', response.statusText);
           return null;
         }
 
+        const data = await response.json();
         if (data.active) {
           return data.username || '(unknown)';
         } else {
