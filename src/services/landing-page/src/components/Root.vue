@@ -11,7 +11,7 @@ export default {
       this.$router.push('/login')
       return;
     } 
-    const username = this.introspectToken(token);
+    const username = await this.introspectToken(token);
     if (username === null) {
       this.$router.push('/login')
       return;
