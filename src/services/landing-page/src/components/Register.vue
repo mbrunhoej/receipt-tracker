@@ -1,7 +1,6 @@
 <template>
   <div class="min-h-screen flex items-center justify-center bg-gray-100">
     <div class="w-full max-w-md bg-white p-8 rounded shadow">
-
       <form @submit.prevent="handleRegister">
         <div class="mb-4">
           <label class="block text-gray-700">Register Username</label>
@@ -26,41 +25,44 @@
   </div>
 </template>
 
-<script>
-export default {
-  name: 'Login',
+<script lang="ts">
+import { defineComponent } from 'vue';
+
+export default defineComponent({
+  name: 'Register',
   data() {
     return {
-      username: '',
-      password: '',
+      username: '' as string,
+      password: '' as string
     };
   },
   methods: {
-
-    async handleRegister() {
+    async handleRegister(): Promise<void> {
       try {
         const response = await fetch('/api/user-manager/user', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded'},
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
-            username: this.registerUsername,
-            password: this.registerPassword
+            username: this.username,
+            password: this.password
           }),
           credentials: 'include'
         });
+
         if (!response.ok) throw new Error('Registration failed');
+
         const data = await response.json();
         alert('Registered successfully!');
-        this.$router.push('/login')
-      } catch (error) {
+        this.$router.push('/login');
+      } catch (error: any) {
         alert(`Registration Error: ${error.message}`);
       }
     },
-    async redirectToLogin() {
-      this.$router.push('/login')
+    redirectToLogin(): void {
+      this.$router.push('/login');
     }
   }
-};
+});
 </script>
 
 <style>
