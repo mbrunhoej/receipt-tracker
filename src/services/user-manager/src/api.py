@@ -14,6 +14,8 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, status
 import bcrypt
 from fastapi.middleware.cors import CORSMiddleware
+import fastapi.responses
+from fastapi.responses import JSONResponse
 
 logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
@@ -106,15 +108,14 @@ async def create_user(data: Annotated[rf.NewUser, Depends()]) -> dict[str, str]:
         }
 
 
-@api.get("/user/hashed_password")
-async def get_hashed_password(user: str) -> dict[str, str]:
+@api.get("/user/data")
+async def get_data(user: str) -> JSONResponse:
     try:
         logging.debug(f"Fetching hashed password for user: {user}")
-        hashed_password = await db.queries.get_user_credentials_from_database(user)
-        return {
-            "hashed_password": hashed_password,
-        }
+        data = await db.queries.get_user_from_database(user)
+        return JSONResponse(data)
     except Exception as e:
-        return {
-            "error": str(e),
-        }
+        return JSONResponse(
+            status_code=404,
+            content={"error": str(e)},
+        )

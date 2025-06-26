@@ -76,7 +76,7 @@ async def get_file_list_all() -> list[dict[str, str | int | datetime]]:
 
 
 @api.get("/files")
-async def get_file_list(token: str, product_id: str) -> JSONResponse:
+async def get_files(token: str, product_id: str) -> JSONResponse:
     try:
         validate_token(token)
     except Exception as e:

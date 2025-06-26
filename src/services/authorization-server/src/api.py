@@ -43,9 +43,9 @@ def _verify_password(password: str, hashed_password: str) -> bool:
 
 
 # TODO make async
-def _query_hashed_password(username: str) -> str:
+def _query_user_data(username: str) -> dict:
     response = requests.get(
-        f"http://{configuration.gatway_url}/user-manager/user/hashed_password",
+        f"http://{configuration.gatway_url}/user-manager/user/data",
         params={"user": username},
     )
     if response.status_code != 200:
@@ -53,25 +53,22 @@ def _query_hashed_password(username: str) -> str:
             f"Failed to fetch hashed password for user {username}: {response.status_code} - {response.text}"
         )
         raise Exception(response.text)
-    hashed_password = response.json().get("hashed_password")
-    logging.debug(f"Fetched hashed password for user {username}: {hashed_password}")
-    return hashed_password
+    return response.json()
 
 
-def create_token(username: str) -> str:
-    _data = {"sub": username}
+def create_token(user_data: dict) -> str:
     return jwt.encode(
-        _data,
+        user_data,
         configuration.hashing_key,
         algorithm="HS256",
     )
 
 
 async def authenticate_user(user: str, password: str) -> str:
-    hashed_password = _query_hashed_password(user)
-    if not _verify_password(password, hashed_password):
+    data = _query_user_data(user)
+    if not _verify_password(password, data["hashed_password"]):
         raise Exception("Invalid credentials.")
-    token = create_token(user)
+    token = create_token(data)
     cache = Cache(configuration.cache_address, port=configuration.cache_port)
     cache.connect()
     cache.set(token, "user", user, expire=configuration.token_expire)

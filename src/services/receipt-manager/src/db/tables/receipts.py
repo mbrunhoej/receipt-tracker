@@ -11,12 +11,12 @@ class Receipt(SQLModel, table=True):
     __tablename__ = "receipts"
     id: Optional[int] = Field(default=None, primary_key=True)
     owner_id: str = Field(index=True)
-    size: int = Field()
-    product_id: int = Field(index=True)
     name: str = Field()
-    uuid: str = Field(index=True, unique=True)
-    alias: str = Field()
-    type: str = Field()
+    rightOfComplaintExpiration: Optional[datetime] = Field(default=None)
+    warrantyExpiration: Optional[datetime] = Field(default=None)
+    purchaseDate: Optional[datetime] = Field(default=None)
+    identifier: Optional[str] = Field(default=None)
+    shop: Optional[str] = Field(default=None)
     created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now())
     updated_at: Optional[datetime] = Field(default_factory=lambda: datetime.now())
 

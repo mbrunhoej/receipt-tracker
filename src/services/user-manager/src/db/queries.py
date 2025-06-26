@@ -35,15 +35,15 @@ async def insert_user(username: str, password_hash: str) -> User:
         return user
 
 
-async def get_user_credentials_from_database(username: str) -> str:
+async def get_user_from_database(username: str) -> User:
     async with get_session() as session:
         result = await session.execute(
-            select(User.password_hash).where(User.username == username)
+            select(User.id, User.username, User.password_hash).where(User.username == username)
         )
-        hashed_password = result.scalar_one_or_none()
-        if hashed_password is None:
+        data = result.scalar_one_or_none()
+        if data is None:
             raise Exception(f"User {username} not found.")
         logging.debug(
-            f"User {username} found, fetched hashed password {hashed_password}."
+            f"User {username} found, fetched data: {data}."
         )
-        return hashed_password
+        return data
