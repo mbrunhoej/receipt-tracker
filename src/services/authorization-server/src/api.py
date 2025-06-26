@@ -66,6 +66,7 @@ def create_token(user_data: dict) -> str:
 
 async def authenticate_user(user: str, password: str) -> str:
     data = _query_user_data(user)
+    logging.info(f"Fetched user data: {data}")
     if not _verify_password(password, data["hashed_password"]):
         raise Exception("Invalid credentials.")
     token = create_token(data)

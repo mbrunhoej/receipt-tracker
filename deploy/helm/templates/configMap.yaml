@@ -72,4 +72,7 @@ data:
     {{- if .Values.user_manager.enabled }}
     user-manager: {{ .Release.Name }}-user-manager.{{ .Release.Namespace }}.svc.cluster.local:80
     {{- end }}
+    {{- if .Values.receipt_manager.enabled }}
+    receipt-manager: {{ .Release.Name }}-receipt-manager.{{ .Release.Namespace }}.svc.cluster.local:80
+    {{- end }}
 ---
