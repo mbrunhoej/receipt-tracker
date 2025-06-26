@@ -37,6 +37,13 @@ export default {
           credentials: 'include'
         });
 
+        console.log('Response:', response);
+        console.log('Response URL:', response.url);
+        console.log('Response Status:', response.status);
+        console.log('Response Headers:', response.headers);
+        console.log('Response Text:', await response.text());
+
+
         if (!response.ok) {
           console.error('Introspection failed:', response.statusText);
           return null;
