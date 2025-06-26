@@ -31,7 +31,6 @@ export default {
   name: 'Login',
   data() {
     return {
-      apiBaseUrl: "https://receipt-tracker.lan",
       username: '',
       password: '',
     };
@@ -40,7 +39,7 @@ export default {
 
     async handleRegister() {
       try {
-        const response = await fetch(this.apiBaseUrl + '/api/user-manager/user', {
+        const response = await fetch('/api/user-manager/user', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded'},
           body: new URLSearchParams({

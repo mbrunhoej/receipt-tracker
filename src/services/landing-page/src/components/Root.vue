@@ -30,7 +30,7 @@ export default {
 
     async introspectToken(token) {
       try {
-        const response = await fetch(this.apiBaseUrl + '/api/authorization-server/introspect', {
+        const response = await fetch('/api/authorization-server/introspect', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ token }),

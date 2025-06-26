@@ -14,11 +14,6 @@
 <script>
 export default {
   name: 'Home',
-  data() {
-    return {
-      apiBaseUrl: "https://receipt-tracker.lan",
-    };
-  },
   methods: {
     SignOut() {
       document.cookie = "token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
