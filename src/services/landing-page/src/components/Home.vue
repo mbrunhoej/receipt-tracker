@@ -7,6 +7,16 @@
         </button>
       </p>
     </div>
+
+    <div>
+      <form @submit.prevent="handleUpload" class="flex flex-col items-center sm:flex-row sm:space-x-2">
+        <input type="file" @change="onFileChange" class="mb-2 sm:mb-0" />
+        <button type="submit" class="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600">
+          Upload
+        </button>
+      </form>
+    </div>
+
   </div>
 </template>
 
