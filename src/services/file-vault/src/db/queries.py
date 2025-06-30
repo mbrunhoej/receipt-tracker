@@ -18,7 +18,7 @@ async def get_file(id: int) -> File:
     return file.all()[0]
 
 
-async def get_file_count():
+async def get_file_count() -> int:
     engine = get_engine()
     async with engine.connect() as conn:
         result = await conn.execute(select(func.count(File.id)))
