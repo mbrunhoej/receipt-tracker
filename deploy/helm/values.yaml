@@ -23,9 +23,9 @@ file_vault:
 
   object_storage:
     credentials: 
-      existingSecretName: ""
-      existingSecretAccessKey: ""
-      existingSecretSecretKey: ""
+      existingSecretName: file-vault-object-storage
+      existingSecretAccessKey: MINIO_ACCESS_KEY
+      existingSecretSecretKey: MINIO_SECRET_KEY
     bucket_name: receipt-tracker
     address: localhost:9000
     secure: false
