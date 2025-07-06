@@ -1,10 +1,7 @@
 from sqlmodel import SQLModel, Field
-from sqlalchemy.orm import declarative_base
-from datetime import datetime, timezone
-from db.engine import get_engine
-from sqlalchemy import Column, event
-import logging
 from typing import Optional
+from pydantic import ConfigDict
+from datetime import datetime
 
 
 class File(SQLModel, table=True):
@@ -16,3 +13,9 @@ class File(SQLModel, table=True):
     uuid: str = Field(index=True, unique=True)
     type: str = Field()
     created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now())
+
+    model_config = dict(
+        json_encoders={
+            datetime: lambda v: v.strftime('%Y-%m-%d %H:%M:%S') if v else None
+        }
+    )
