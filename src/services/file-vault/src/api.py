@@ -67,7 +67,7 @@ async def get_file_list_all() -> JSONResponse:
         files = result.mappings().all()
         logging.debug(f"Retrieved {len(files)} files from the database.")
         logging.debug(f"Files: {serialize_rows(files)}")
-        return JSONResponse(files)
+        return JSONResponse(serialize_rows(files))
 
 
 @api.get("/file")
