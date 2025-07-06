@@ -21,6 +21,15 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import json
 
+def serialize_rows(rows):
+    return [
+        {
+            k: v.isoformat() if isinstance(v, datetime) else v
+            for k, v in dict(row).items()
+        }
+        for row in rows
+    ]
+
 logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
@@ -57,7 +66,7 @@ async def get_file_list_all() -> JSONResponse:
         result = await conn.execute(select(File))
         files = result.mappings().all()
         logging.debug(f"Retrieved {len(files)} files from the database.")
-        logging.debug(f"Files: {json.dumps(files)}")
+        logging.debug(f"Files: {serialize_rows(files)}")
         return JSONResponse(files)
 
 
