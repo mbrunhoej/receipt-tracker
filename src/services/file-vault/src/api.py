@@ -19,6 +19,7 @@ from sqlalchemy import delete, select
 import requests
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+import json
 
 logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
@@ -31,19 +32,23 @@ logging.info(f"Adding CORS middleware with origins: {origins}")
 
 api.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,          # Or ["*"] for all
+    allow_origins=origins,  # Or ["*"] for all
     allow_credentials=True,
-    allow_methods=["*"],            # e.g. ["GET", "POST"]
-    allow_headers=["*"],            # e.g. ["Content-Type", "Authorization"]
+    allow_methods=["*"],  # e.g. ["GET", "POST"]
+    allow_headers=["*"],  # e.g. ["Content-Type", "Authorization"]
 )
+
 
 @api.get("/")
 async def root() -> JSONResponse:
-    return JSONResponse({
-        "version": configuration.version,
-        "root_path": configuration.root_path,
-        "file_count": int(await db.queries.get_file_count()),
-    })
+    return JSONResponse(
+        {
+            "version": configuration.version,
+            "root_path": configuration.root_path,
+            "file_count": int(await db.queries.get_file_count()),
+        }
+    )
+
 
 @api.get("/files/all")
 async def get_file_list_all() -> JSONResponse:
@@ -52,8 +57,9 @@ async def get_file_list_all() -> JSONResponse:
         result = await conn.execute(select(File))
         files = result.mappings().all()
         logging.debug(f"Retrieved {len(files)} files from the database.")
-        logging.debug(f"Files: {files}")
+        logging.debug(f"Files: {json.dumps(files)}")
         return JSONResponse(files)
+
 
 @api.get("/file")
 async def get_file(id: int) -> StreamingResponse:
@@ -64,6 +70,7 @@ async def get_file(id: int) -> StreamingResponse:
         media_type="application/octet-stream",
         headers={"Content-Disposition": f"attachment; filename={file.name}"},
     )
+
 
 @api.get("/file/data")
 async def get_file_data(id: int) -> JSONResponse:
@@ -92,9 +99,7 @@ async def post_file(
     async with get_session() as session:
         session.add(file)
         await session.commit()
-    return JSONResponse(
-        status_code=200, content={"result": "success", "id": file.id}
-    )
+    return JSONResponse(status_code=200, content={"result": "success", "id": file.id})
 
 
 @api.delete("/file")
