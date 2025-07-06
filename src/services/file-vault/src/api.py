@@ -52,6 +52,7 @@ async def get_file_list_all() -> JSONResponse:
         result = await conn.execute(select(File))
         files = result.mappings().all()
         logging.debug(f"Retrieved {len(files)} files from the database.")
+        logging.debug(f"Files: {files}")
         return JSONResponse(files)
 
 @api.get("/file")
