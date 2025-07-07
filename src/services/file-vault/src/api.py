@@ -97,7 +97,7 @@ async def get_file_data(id: int) -> JSONResponse:
             content={"result": "error", "message": str(e)},
         )
     logging.debug(f"Retrieved file data: {data}")
-    return JSONResponse(data)
+    return JSONResponse(data.model_dump_json())
 
 
 @api.post("/file")
