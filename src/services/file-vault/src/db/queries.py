@@ -23,6 +23,19 @@ async def get_file(id: int) -> File:
     file = File(**dict(result._mapping))
     return file
 
+async def get_files() -> list[File]:
+    engine = get_engine()
+    async with engine.connect() as conn:
+        result = (await conn.execute(select(File))).all()
+
+    if len(result) == 0:
+        raise ValueError(f"Files not found.")
+    
+    files = []
+    for r in result:
+        files.append(File(**dict(r._mapping)))
+    return files
+
 
 async def get_file_count() -> int:
     engine = get_engine()

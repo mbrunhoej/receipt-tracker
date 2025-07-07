@@ -62,18 +62,6 @@ async def root() -> JSONResponse:
         }
     )
 
-
-@api.get("/files/all")
-async def get_file_list_all() -> JSONResponse:
-    engine = db.queries.get_engine()
-    async with engine.begin() as conn:
-        result = await conn.execute(select(File))
-        files = result.mappings().all()
-        logging.debug(f"Retrieved {len(files)} files from the database.")
-        logging.debug(f"Files: {serialize_dict(files)}")
-        return JSONResponse(serialize_dict(files))
-
-
 @api.get("/file")
 async def get_file(id: int) -> StreamingResponse:
     file = await db.queries.get_file(id)
@@ -96,8 +84,24 @@ async def get_file_data(id: int) -> JSONResponse:
             status_code=404,
             content={"result": "error", "message": str(e)},
         )
+    logging.info(f"Retrieved file data for ID {id}")
     logging.debug(f"Retrieved file data: {data}")
-    return JSONResponse(data.model_dump_json())
+    return JSONResponse(data.model_dump_json(indent=2))
+
+
+@api.get("/files/data/all")
+async def get_file_list_all() -> JSONResponse:
+    try:
+        data = await db.queries.get_files()
+    except ValueError as e:
+        logging.error(f"Error retrieving file data: {e}")
+        return JSONResponse(
+            status_code=404,
+            content={"result": "error", "message": str(e)},
+        )
+    logging.info(f"Retrieved file data for ID {id}")
+    logging.debug(f"Retrieved file data: {data}")
+    return JSONResponse([d.model_dump_json(indent=2) for d in data])
 
 
 @api.post("/file")
