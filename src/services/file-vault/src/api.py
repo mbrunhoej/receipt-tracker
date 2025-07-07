@@ -21,15 +21,18 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import json
 
-def serialize_files(rows: list[File]) -> list[dict]:
-    logging.debug(f"Serializing dict{rows} files.")
-    return [
+def serialize_dict(rows: list[File]) -> list[dict]:
+    logging.debug(f"Serializing dict {rows}.")
+    serialized = [
         {
             k: v.isoformat() if isinstance(v, datetime) else v
             for k, v in dict(row).items()
         }
         for row in rows
     ]
+    logging.debug(f"Serialized dict: {serialized}")
+    return serialized
+
 
 logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
@@ -67,8 +70,8 @@ async def get_file_list_all() -> JSONResponse:
         result = await conn.execute(select(File))
         files = result.mappings().all()
         logging.debug(f"Retrieved {len(files)} files from the database.")
-        logging.debug(f"Files: {serialize_files(files)}")
-        return JSONResponse(serialize_files(files))
+        logging.debug(f"Files: {serialize_dict(files)}")
+        return JSONResponse(serialize_dict(files))
 
 
 @api.get("/file")
@@ -85,7 +88,7 @@ async def get_file(id: int) -> StreamingResponse:
 
 @api.get("/file/data")
 async def get_file_data(id: int) -> JSONResponse:
-    return JSONResponse(serialize_files([await db.queries.get_file(id)])[0])
+    return JSONResponse(serialize_dict([await db.queries.get_file(id)])[0])
 
 
 @api.post("/file")
