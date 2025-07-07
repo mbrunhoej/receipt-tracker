@@ -88,7 +88,9 @@ async def get_file(id: int) -> StreamingResponse:
 
 @api.get("/file/data")
 async def get_file_data(id: int) -> JSONResponse:
-    data = (await db.queries.get_file(id)).model_dump_json()
+    data = (await db.queries.get_file(id))
+    print(data)
+    print(type(data))
     logging.debug(f"Retrieved file data: {data}")
     return JSONResponse(data)
 
