@@ -45,7 +45,7 @@ async def root() -> JSONResponse:
         }
     )
 
-@api.get("/file")
+@api.get("/file", response_model=None)
 async def get_file(id: int) -> StreamingResponse | JSONResponse:
     try:
         data = await db.queries.get_file(id)
