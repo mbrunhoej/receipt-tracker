@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import json
 
-def serialize_rows(rows: list[File]) -> list[dict]:
+def serialize_files(rows: list[File]) -> list[dict]:
 
     return [
         {
@@ -67,8 +67,8 @@ async def get_file_list_all() -> JSONResponse:
         result = await conn.execute(select(File))
         files = result.mappings().all()
         logging.debug(f"Retrieved {len(files)} files from the database.")
-        logging.debug(f"Files: {serialize_rows(files)}")
-        return JSONResponse(serialize_rows(files))
+        logging.debug(f"Files: {serialize_files(files)}")
+        return JSONResponse(serialize_files(files))
 
 
 @api.get("/file")
@@ -85,7 +85,7 @@ async def get_file(id: int) -> StreamingResponse:
 
 @api.get("/file/data")
 async def get_file_data(id: int) -> JSONResponse:
-    return JSONResponse({"data": await db.queries.get_file(id)})
+    return JSONResponse(serialize_files([await db.queries.get_file(id)])[0])
 
 
 @api.post("/file")
@@ -114,7 +114,7 @@ async def post_file(
 
 
 @api.delete("/file")
-async def delete_file(token: str, id: int) -> JSONResponse:
+async def delete_file(id: int) -> JSONResponse:
     try:
         file = await db.queries.get_file(id)
         object_storage.delete_file(file.uuid)
