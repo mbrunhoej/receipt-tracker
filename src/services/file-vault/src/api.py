@@ -21,8 +21,8 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import json
 
-def serialize_dict(rows) -> list[dict]:
-    logging.debug(f"Serializing item {dict(rows)}.")
+def serialize_dict(rows:  File) -> list[dict]:
+    logging.debug(f"Serializing item {rows}.")
     serialized = [
         {
             k: v.isoformat() if isinstance(v, datetime) else v
@@ -88,7 +88,9 @@ async def get_file(id: int) -> StreamingResponse:
 
 @api.get("/file/data")
 async def get_file_data(id: int) -> JSONResponse:
-    return JSONResponse(serialize_dict(await db.queries.get_file(id)))
+    data = (await db.queries.get_file(id)).model_dump_json()
+    logging.debug(f"Retrieved file data: {data}")
+    return JSONResponse(data)
 
 
 @api.post("/file")
