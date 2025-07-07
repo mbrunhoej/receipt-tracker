@@ -16,11 +16,12 @@ def get_session() -> AsyncSession:
 async def get_file(id: int) -> File:
     engine = get_engine()
     async with engine.connect() as conn:
-        file = (await conn.execute(select(File).where(File.id == id))).first()
+        result = (await conn.execute(select(File).where(File.id == id))).first()
 
-    if file is None:
+    if result is None:
         raise ValueError(f"File with id {id} not found.")
-    return File(**dict(file.first()._mapping))
+    file = File(**dict(result._mapping))
+    return file
 
 
 async def get_file_count() -> int:
