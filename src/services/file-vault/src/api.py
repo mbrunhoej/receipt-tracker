@@ -21,8 +21,8 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import json
 
-def serialize_dict(rows: list[File]) -> list[dict]:
-    logging.debug(f"Serializing dict {rows}.")
+def serialize_dict(rows) -> list[dict]:
+    logging.debug(f"Serializing item {dict(rows)}.")
     serialized = [
         {
             k: v.isoformat() if isinstance(v, datetime) else v
