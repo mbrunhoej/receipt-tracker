@@ -76,7 +76,7 @@ async def get_file_data(id: int) -> JSONResponse:
         )
     logging.info(f"Retrieved file data for ID {id}")
     logging.debug(f"Retrieved file data: {data}")
-    return JSONResponse(data.model_dump_json(indent=2))
+    return JSONResponse(json.loads(data.model_dump_json(indent=2)))
 
 
 @api.get("/files/data/all")
@@ -91,7 +91,7 @@ async def get_file_list_all() -> JSONResponse:
         )
     logging.info(f"Retrieved file data for ID {id}")
     logging.debug(f"Retrieved file data: {data}")
-    return JSONResponse([json.loads(d.model_dump_json(indent=2)) for d in data])
+    return JSONResponse([json.loads(d.model_dump_json()) for d in data])
 
 
 @api.post("/file")
