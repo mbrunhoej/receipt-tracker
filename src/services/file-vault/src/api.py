@@ -22,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import json
 
 def serialize_files(rows: list[File]) -> list[dict]:
-
+    logging.debug(f"Serializing dict{rows} files.")
     return [
         {
             k: v.isoformat() if isinstance(v, datetime) else v
