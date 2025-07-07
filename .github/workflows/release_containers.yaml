@@ -1,6 +1,15 @@
 name: Build and release container image
 run-name: Build application images
-on: [push]
+on:
+  push:
+    paths:
+      - 'src/services/authorization-server/**'
+      - 'src/services/gateway/**'
+      - 'src/services/landing-page/**'
+      - 'src/services/receipt-manager/**'
+      - 'src/services/user-manager/**'
+    branches:
+      - initial
 
 jobs:
   build-images:

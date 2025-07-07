@@ -5,7 +5,7 @@ on:
     paths:
       - 'src/services/file-vault/**'
     branches:
-      - initial  # Runs only on pushes to 'initial' branch
+      - initial
 
 jobs:
   build-file-vault:
