@@ -88,9 +88,14 @@ async def get_file(id: int) -> StreamingResponse:
 
 @api.get("/file/data")
 async def get_file_data(id: int) -> JSONResponse:
-    data = (await db.queries.get_file(id))
-    print(data)
-    print(type(data))
+    try:
+        data = await db.queries.get_file(id)
+    except ValueError as e:
+        logging.error(f"Error retrieving file data: {e}")
+        return JSONResponse(
+            status_code=404,
+            content={"result": "error", "message": str(e)},
+        )
     logging.debug(f"Retrieved file data: {data}")
     return JSONResponse(data)
 
