@@ -88,7 +88,7 @@ async def get_file(id: int) -> StreamingResponse:
 
 @api.get("/file/data")
 async def get_file_data(id: int) -> JSONResponse:
-    return JSONResponse(serialize_dict([await db.queries.get_file(id)])[0])
+    return JSONResponse(serialize_dict(await db.queries.get_file(id)))
 
 
 @api.post("/file")
