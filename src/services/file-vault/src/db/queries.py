@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.future import select
 from sqlalchemy import func
+from datetime import datetime
 
 
 def get_session() -> AsyncSession:
@@ -13,8 +14,9 @@ def get_session() -> AsyncSession:
 
 
 async def get_file(id: int) -> File:
-    async for session in get_session():
-        file = await session.execute(select(File).where(File.id == id))
+    engine = get_engine()
+    async with engine.connect() as conn:
+        file = await conn.execute(select(File).where(File.id == id))
     return file.all()[0]
 
 
