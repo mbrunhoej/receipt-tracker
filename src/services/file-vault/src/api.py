@@ -74,8 +74,7 @@ async def get_file_list_all() -> JSONResponse:
 @api.get("/file")
 async def get_file(id: int) -> StreamingResponse:
     file = await db.queries.get_file(id)
-    logging.debug(f"Retrieved file: {file}")
-    logging.info(f"Downloading file with UUID: {file['uuid']} and name: {file['name']}")
+    logging.info(f"Downloading file with UUID: {file.uuid} and name: {file.name}")
     file_object = object_storage.download_file(file.uuid)
     return StreamingResponse(
         io.BytesIO(file_object),
