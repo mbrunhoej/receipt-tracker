@@ -12,8 +12,6 @@ async def create_database() -> None:
         query = text(
             f"SELECT 1 FROM pg_database WHERE datname='{configuration.database_name}'"
         )
-        # query = text("DROP DATABASE file_vault")
-        # query = text("DROP table IF EXISTS files")
         logging.info(f"Checking if database {configuration.database_name} exists")
         result = await conn.execute(query)
         exists = result.scalar() == 1
