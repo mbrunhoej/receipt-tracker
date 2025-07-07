@@ -1,12 +1,10 @@
 from sqlalchemy.ext.asyncio import create_async_engine
-from sqlalchemy import text, select
+from sqlalchemy import select, delete
 from db.tables.files import File
 from db.engine import get_engine
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.future import select
-from sqlalchemy import func
-from datetime import datetime
 
 
 def get_session() -> AsyncSession:
@@ -16,12 +14,13 @@ def get_session() -> AsyncSession:
 async def get_file(id: int) -> File:
     engine = get_engine()
     async with engine.connect() as conn:
-        result = (await conn.execute(select(File).where(File.id == id))).first()
+        result = (await conn.execute(select(File).where(File.id == id))).first() # type: ignore[arg-type]
 
     if result is None:
         raise ValueError(f"File with id {id} not found.")
     file = File(**dict(result._mapping))
     return file
+
 
 async def get_files() -> list[File]:
     engine = get_engine()
@@ -37,19 +36,8 @@ async def get_files() -> list[File]:
     return files
 
 
-async def get_file_count() -> int:
+async def delete_file(id: int) -> None:
     engine = get_engine()
     async with engine.connect() as conn:
-        result = await conn.execute(select(func.count(File.id)))
-        count = result.scalar()
-    return count
-
-
-async def get_file_count_by_product(product_id: str) -> int:
-    engine = get_engine()
-    async with engine.connect() as conn:
-        result = await conn.execute(
-            select(func.count(File.id)).where(File.product_id == product_id)
-        )
-        count = result.scalar_one()
-    return count
+        await conn.execute(delete(File).where(File.id == id)) # type: ignore[arg-type]
+        await conn.commit()

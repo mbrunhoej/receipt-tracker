@@ -2,7 +2,6 @@ import io
 import json
 import logging
 import mimetypes
-from datetime import datetime
 from typing import Annotated
 
 import configuration
@@ -15,24 +14,9 @@ from db.queries import get_session
 from db.tables.files import File
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
-from sqlalchemy import delete, select
-import requests
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import json
-
-def serialize_dict(rows:  File) -> list[dict]:
-    logging.debug(f"Serializing item {rows}.")
-    serialized = [
-        {
-            k: v.isoformat() if isinstance(v, datetime) else v
-            for k, v in dict(row).items()
-        }
-        for row in rows
-    ]
-    logging.debug(f"Serialized dict: {serialized}")
-    return serialized
-
 
 logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
@@ -58,19 +42,25 @@ async def root() -> JSONResponse:
         {
             "version": configuration.version,
             "root_path": configuration.root_path,
-            "file_count": int(await db.queries.get_file_count()),
         }
     )
 
 @api.get("/file")
-async def get_file(id: int) -> StreamingResponse:
-    file = await db.queries.get_file(id)
-    logging.info(f"Downloading file with UUID: {file.uuid} and name: {file.name}")
-    file_object = object_storage.download_file(file.uuid)
+async def get_file(id: int) -> StreamingResponse | JSONResponse:
+    try:
+        data = await db.queries.get_file(id)
+    except ValueError as e:
+        logging.error(f"Error retrieving file data: {e}")
+        return JSONResponse(
+            status_code=404,
+            content={"result": "error", "message": str(e)},
+        )
+    logging.info(f"Downloading file with UUID: {data.uuid} and name: {data.name}")
+    file_object = object_storage.download_file(data.uuid)
     return StreamingResponse(
         io.BytesIO(file_object),
         media_type="application/octet-stream",
-        headers={"Content-Disposition": f"attachment; filename={file.name}"},
+        headers={"Content-Disposition": f"attachment; filename={data.name}"},
     )
 
 
@@ -137,9 +127,7 @@ async def delete_file(id: int) -> JSONResponse:
     except Exception as e:
         logging.error(f"Error deleting file: {e}")
         return JSONResponse({"result": "error", "message": str(e)})
-    engine = db.queries.get_engine()
-    async with engine.begin() as conn:
-        await conn.execute(delete(File).where(File.id == id))
+    await db.queries.delete_file(id)
     return JSONResponse(
         status_code=200,
         content={"result": "success", "message": "File deleted successfully"},

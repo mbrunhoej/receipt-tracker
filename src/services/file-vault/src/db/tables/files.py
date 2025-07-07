@@ -14,8 +14,8 @@ class File(SQLModel, table=True):
     type: str = Field()
     created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now())
 
-    model_config = dict(
-        json_encoders={
-            datetime: lambda v: v.strftime('%Y-%m-%d %H:%M:%S') if v else None
-        }
-    )
+#    model_config = dict(
+#        json_encoders={
+#            datetime: lambda v: v.strftime('%Y-%m-%d %H:%M:%S') if v else None
+#        }
+#    )
