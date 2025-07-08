@@ -26,7 +26,7 @@ jobs:
         run: pip install mypy
 
       - name: Run mypy validation
-        run: mypy src/services/file-vault . --explicit-package-bases
+        run: mypy src/services/file-vault --explicit-package-bases
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v1
