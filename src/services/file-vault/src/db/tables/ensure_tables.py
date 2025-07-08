@@ -1,5 +1,5 @@
 from sqlmodel import SQLModel
-from db.engine import get_engine
+from db.engine import create_engine
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlmodel import text
 import logging
@@ -24,7 +24,7 @@ async def _verify_tables(engine: AsyncEngine, tables: list[str]) -> dict[str, bo
 
 
 async def ensure_tables():
-    engine = get_engine()
+    engine = create_engine(autocommit=True)
     tables = SQLModel.metadata.tables.keys()
     table_status = await _verify_tables(engine, tables)
     if not all(table_status.values()):

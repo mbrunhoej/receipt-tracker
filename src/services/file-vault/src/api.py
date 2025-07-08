@@ -10,7 +10,6 @@ import db.queries
 import fastapi
 import id
 import object_storage
-from db.queries import get_session
 from db.tables.files import File
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
@@ -113,9 +112,7 @@ async def post_file(
         type=mimetypes.guess_type(name)[0] or "application/octet-stream",
     )
 
-    async with get_session() as session:
-        session.add(file)
-        await session.commit()
+    await db.queries.insert_file(file)
     return JSONResponse(status_code=200, content={"result": "success", "id": file.id})
 
 

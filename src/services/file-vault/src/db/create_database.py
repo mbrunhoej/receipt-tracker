@@ -1,11 +1,11 @@
 from sqlalchemy import text
 import configuration
-from db.queries import get_engine
+from db.engine import create_engine
 import logging
 
 
 async def create_database() -> None:
-    engine = get_engine(autocommit=True)
+    engine = create_engine(autocommit=True)
 
     async with engine.begin() as conn:
         # Using text() to make the string executable

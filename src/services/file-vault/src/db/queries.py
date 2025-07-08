@@ -1,43 +1,41 @@
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy import select, delete
+from sqlalchemy.ext.asyncio import async_sessionmaker
 from db.tables.files import File
-from db.engine import get_engine
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.future import select
+import dependencies
+
+# Create a sessionmaker bound to your engine
+SessionLocal = async_sessionmaker(bind=dependencies.database_engine, expire_on_commit=False)
 
 
-def get_session() -> AsyncSession:
-    return sessionmaker(get_engine(), class_=AsyncSession, expire_on_commit=False)()
+async def get_file(id: int, engine: AsyncEngine = dependencies.database_engine) -> File:
+    async with SessionLocal() as session:
+        result = await session.execute(select(File).where(File.id == id)) # type: ignore[arg-type]
+        file = result.scalars().first()
 
-
-async def get_file(id: int) -> File:
-    engine = get_engine()
-    async with engine.connect() as conn:
-        result = (await conn.execute(select(File).where(File.id == id))).first() # type: ignore[arg-type]
-
-    if result is None:
+    if file is None:
         raise ValueError(f"File with id {id} not found.")
-    file = File(**dict(result._mapping))
     return file
 
 
-async def get_files() -> list[File]:
-    engine = get_engine()
-    async with engine.connect() as conn:
-        result = (await conn.execute(select(File))).all()
+async def get_files(engine: AsyncEngine = dependencies.database_engine) -> list[File]:
+    async with SessionLocal() as session:
+        result = await session.execute(select(File))
+        files = result.scalars().all()
 
-    if len(result) == 0:
-        raise ValueError(f"Files not found.")
-    
-    files = []
-    for r in result:
-        files.append(File(**dict(r._mapping)))
+    if not files:
+        raise ValueError("Files not found.")
     return files
 
 
-async def delete_file(id: int) -> None:
-    engine = get_engine()
-    async with engine.connect() as conn:
-        await conn.execute(delete(File).where(File.id == id)) # type: ignore[arg-type]
-        await conn.commit()
+async def insert_file(file: File, engine: AsyncEngine = dependencies.database_engine) -> None:
+    async with SessionLocal() as session:
+        async with session.begin():
+            session.add(file)
+        # commit is automatic after session.begin() context
+
+
+async def delete_file(id: int, engine: AsyncEngine = dependencies.database_engine) -> None:
+    async with SessionLocal() as session:
+        async with session.begin():
+            await session.execute(delete(File).where(File.id == id)) # type: ignore[arg-type]
