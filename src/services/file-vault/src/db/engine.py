@@ -27,6 +27,6 @@ def create_engine(autocommit: bool = False, pool_size: int = 1) -> AsyncEngine:
     }
 
     if autocommit:
-        engine_args["isolation_level"] = "AUTOCOMMIT" # type: ignore
+        engine_args["isolation_level"] = "AUTOCOMMIT"  # type: ignore
 
     return create_async_engine(connection_string, **engine_args)
