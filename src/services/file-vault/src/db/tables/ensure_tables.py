@@ -1,8 +1,9 @@
 import logging
 
-from db.engine import create_engine
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlmodel import SQLModel, text
+
+from db.engine import create_engine
 
 
 async def _create_tables(engine: AsyncEngine) -> None:

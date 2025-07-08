@@ -4,16 +4,17 @@ import logging
 import mimetypes
 from typing import Annotated
 
-import configuration
-import db
-import db.queries
 import fastapi
-import id
-import object_storage
-from db.tables.files import File
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
+
+import configuration
+import db
+import db.queries
+import id
+import object_storage
+from db.tables.files import File
 
 logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
