@@ -1,11 +1,7 @@
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncEngine
-from sqlalchemy import text
 import configuration
 import logging
-from functools import lru_cache
 
-
-@lru_cache()
 def _get_connection_string() -> str:
     user = configuration.database_username
     password = configuration.database_password

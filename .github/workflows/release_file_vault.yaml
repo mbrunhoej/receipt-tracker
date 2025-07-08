@@ -16,6 +16,18 @@ jobs:
       - name: Check out repository code
         uses: actions/checkout@v4
 
+      - name: Install Black
+        run: pip install black
+
+      - name: Run Black validation
+        run: black --check src/services/file-vault
+
+      - name: pip install mypy
+        run: pip install mypy
+
+      - name: Run mypy validation
+        run: mypy src/services/file-vault . --explicit-package-bases
+
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v1
         with:
