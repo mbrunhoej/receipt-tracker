@@ -27,7 +27,7 @@ jobs:
           pip install -r src/services/file-vault/requirements.txt
 
       - name: Run Autoflake8 validation
-        run: autoflake8 --check --remove-all-unused-imports --remove-unused-variables -r src/services/file-vault
+        run: autoflake8 --check -r src/services/file-vault
 
       - name: Run Isort validation
         run: isort --check-only --diff src/services/file-vault
