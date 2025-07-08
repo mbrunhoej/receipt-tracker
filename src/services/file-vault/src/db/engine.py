@@ -4,6 +4,7 @@ import configuration
 import logging
 from functools import lru_cache
 
+
 @lru_cache()
 def _get_connection_string() -> str:
     user = configuration.database_username
@@ -11,6 +12,7 @@ def _get_connection_string() -> str:
     address = configuration.database_address
     port = configuration.database_port
     return f"postgresql+asyncpg://{user}:{password}@{address}:{port}/postgres"
+
 
 def create_engine(autocommit: bool = False, pool_size: int = 1) -> AsyncEngine:
     connection_string = _get_connection_string()

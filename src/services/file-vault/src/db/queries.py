@@ -5,12 +5,14 @@ from db.tables.files import File
 import dependencies
 
 # Create a sessionmaker bound to your engine
-SessionLocal = async_sessionmaker(bind=dependencies.database_engine, expire_on_commit=False)
+SessionLocal = async_sessionmaker(
+    bind=dependencies.database_engine, expire_on_commit=False
+)
 
 
 async def get_file(id: int, engine: AsyncEngine = dependencies.database_engine) -> File:
     async with SessionLocal() as session:
-        result = await session.execute(select(File).where(File.id == id)) # type: ignore[arg-type]
+        result = await session.execute(select(File).where(File.id == id))  # type: ignore[arg-type]
         file = result.scalars().first()
 
     if file is None:
@@ -28,14 +30,18 @@ async def get_files(engine: AsyncEngine = dependencies.database_engine) -> list[
     return [file for file in files]
 
 
-async def insert_file(file: File, engine: AsyncEngine = dependencies.database_engine) -> None:
+async def insert_file(
+    file: File, engine: AsyncEngine = dependencies.database_engine
+) -> None:
     async with SessionLocal() as session:
         async with session.begin():
             session.add(file)
         # commit is automatic after session.begin() context
 
 
-async def delete_file(id: int, engine: AsyncEngine = dependencies.database_engine) -> None:
+async def delete_file(
+    id: int, engine: AsyncEngine = dependencies.database_engine
+) -> None:
     async with SessionLocal() as session:
         async with session.begin():
-            await session.execute(delete(File).where(File.id == id)) # type: ignore[arg-type]
+            await session.execute(delete(File).where(File.id == id))  # type: ignore[arg-type]
