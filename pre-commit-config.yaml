@@ -1,25 +1,25 @@
 
 repos:
   - repo: https://github.com/PyCQA/autoflake
-    rev: v2.3.1 # Use the latest stable version
+    rev: v2.3.1
     hooks:
       - id: autoflake
         args: ['--in-place', '--remove-unused-variables', '--remove-all-unused-imports']
         files: ^src/services/file-vault/
   - repo: https://github.com/PyCQA/isort
-    rev: 5.13.2 # Use the latest stable version
+    rev: 5.13.2
     hooks:
       - id: isort
         name: isort (Python)
         args: ["--profile", "black"]
         files: ^src/services/file-vault/
   - repo: https://github.com/psf/black
-    rev: 24.4.2 # Use the latest stable version
+    rev: 24.4.2
     hooks:
       - id: black
         files: ^src/services/file-vault/
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.10.0 # Use the latest stable version
+    rev: v1.10.0
     hooks:
       - id: mypy
         args: ["--explicit-package-bases"]
