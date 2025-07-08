@@ -25,7 +25,7 @@ async def get_files(engine: AsyncEngine = dependencies.database_engine) -> list[
 
     if not files:
         raise ValueError("Files not found.")
-    return files
+    return [file for file in files]
 
 
 async def insert_file(file: File, engine: AsyncEngine = dependencies.database_engine) -> None:
