@@ -29,9 +29,7 @@ def download_file(id: str) -> bytes:
     bucket_name = configuration.minio_bucket_name
     object_name = id
 
-    response = cast(
-        urllib3.response.HTTPResponse, client.get_object(bucket_name, object_name)
-    )
+    response = cast(urllib3.response.HTTPResponse, client.get_object(bucket_name, object_name))
     file_data = response.read()
     response.close()
     return file_data

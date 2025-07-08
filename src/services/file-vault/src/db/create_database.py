@@ -10,9 +10,7 @@ async def create_database() -> None:
 
     async with engine.begin() as conn:
         # Using text() to make the string executable
-        query = text(
-            f"SELECT 1 FROM pg_database WHERE datname='{configuration.database_name}'"
-        )
+        query = text(f"SELECT 1 FROM pg_database WHERE datname='{configuration.database_name}'")
         logging.info(f"Checking if database {configuration.database_name} exists")
         result = await conn.execute(query)
         exists = result.scalar() == 1

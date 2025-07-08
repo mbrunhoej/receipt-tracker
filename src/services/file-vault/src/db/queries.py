@@ -4,7 +4,10 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
-async def get_file(id: int, session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker) -> File:
+async def get_file(
+    id: int,
+    session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker,
+) -> File:
     async with session_maker() as session:
         result = await session.execute(select(File).where(File.id == id))  # type: ignore[arg-type]
         file = result.scalars().first()
@@ -14,7 +17,9 @@ async def get_file(id: int, session_maker: async_sessionmaker[AsyncSession] = de
     return file
 
 
-async def get_files(session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker) -> list[File]:
+async def get_files(
+    session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker,
+) -> list[File]:
     async with session_maker() as session:
         result = await session.execute(select(File))
         files = result.scalars().all()
@@ -25,7 +30,8 @@ async def get_files(session_maker: async_sessionmaker[AsyncSession] = dependenci
 
 
 async def insert_file(
-    file: File, session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker
+    file: File,
+    session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker,
 ) -> None:
     async with session_maker() as session:
         async with session.begin():
@@ -34,7 +40,8 @@ async def insert_file(
 
 
 async def delete_file(
-    id: int, session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker
+    id: int,
+    session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker,
 ) -> None:
     async with session_maker() as session:
         async with session.begin():
