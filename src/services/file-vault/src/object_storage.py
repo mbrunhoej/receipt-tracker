@@ -1,7 +1,8 @@
-import minio
-import configuration
 import io
 from typing import cast
+
+import configuration
+import minio
 import urllib3
 
 

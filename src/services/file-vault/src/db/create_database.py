@@ -1,7 +1,8 @@
-from sqlalchemy import text
+import logging
+
 import configuration
 from db.engine import create_engine
-import logging
+from sqlalchemy import text
 
 
 async def create_database() -> None:

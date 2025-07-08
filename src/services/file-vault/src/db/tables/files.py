@@ -1,7 +1,7 @@
-from sqlmodel import SQLModel, Field
-from typing import Optional
-from pydantic import ConfigDict
 from datetime import datetime
+from typing import Optional
+
+from sqlmodel import Field, SQLModel
 
 
 class File(SQLModel, table=True):
