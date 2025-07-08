@@ -1,17 +1,12 @@
 from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import dependencies
 from db.tables.files import File
 
-# Create a sessionmaker bound to your engine
-SessionLocal = async_sessionmaker(
-    bind=dependencies.database_engine, expire_on_commit=False
-)
 
-
-async def get_file(id: int, engine: AsyncEngine = dependencies.database_engine) -> File:
-    async with SessionLocal() as session:
+async def get_file(id: int, session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker) -> File:
+    async with session_maker() as session:
         result = await session.execute(select(File).where(File.id == id))  # type: ignore[arg-type]
         file = result.scalars().first()
 
@@ -20,8 +15,8 @@ async def get_file(id: int, engine: AsyncEngine = dependencies.database_engine) 
     return file
 
 
-async def get_files(engine: AsyncEngine = dependencies.database_engine) -> list[File]:
-    async with SessionLocal() as session:
+async def get_files(session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker) -> list[File]:
+    async with session_maker() as session:
         result = await session.execute(select(File))
         files = result.scalars().all()
 
@@ -31,17 +26,17 @@ async def get_files(engine: AsyncEngine = dependencies.database_engine) -> list[
 
 
 async def insert_file(
-    file: File, engine: AsyncEngine = dependencies.database_engine
+    file: File, session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker
 ) -> None:
-    async with SessionLocal() as session:
+    async with session_maker() as session:
         async with session.begin():
             session.add(file)
         # commit is automatic after session.begin() context
 
 
 async def delete_file(
-    id: int, engine: AsyncEngine = dependencies.database_engine
+    id: int, session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker
 ) -> None:
-    async with SessionLocal() as session:
+    async with session_maker() as session:
         async with session.begin():
             await session.execute(delete(File).where(File.id == id))  # type: ignore[arg-type]
