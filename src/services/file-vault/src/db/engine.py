@@ -1,8 +1,7 @@
 import logging
 
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
-
 import configuration
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 
 def _get_connection_string() -> str:

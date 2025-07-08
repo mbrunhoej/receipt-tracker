@@ -1,8 +1,7 @@
-from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-
 import dependencies
 from db.tables.files import File
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
 async def get_file(id: int, session_maker: async_sessionmaker[AsyncSession] = dependencies.database_session_maker) -> File:

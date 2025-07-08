@@ -1,10 +1,9 @@
 import io
 from typing import cast
 
+import configuration
 import minio
 import urllib3
-
-import configuration
 
 
 def get_client() -> minio.Minio:

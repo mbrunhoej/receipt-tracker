@@ -7,10 +7,9 @@ logging.basicConfig(
 
 import asyncio
 
-import uvicorn
-
 import api
 import configuration
+import uvicorn
 from db.create_database import create_database
 from db.tables.ensure_tables import ensure_tables
 
