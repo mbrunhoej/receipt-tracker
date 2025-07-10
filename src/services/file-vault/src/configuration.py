@@ -1,7 +1,7 @@
 import os
 
 application_name = os.getenv("APPLICATION_NAME", "FileVault")
-root_path = os.getenv("ROOT_PATH", "/")
+root_path = os.getenv("ROOT_PATH", "")
 version = os.getenv("VERSION", "0.0.0")
 port = int(os.getenv("PORT", 8080))
 database_name = os.getenv("DATABASE_NAME", "file_vault")

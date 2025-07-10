@@ -24,8 +24,6 @@ async def get_files(
         result = await session.execute(select(File))
         files = result.scalars().all()
 
-    if not files:
-        raise ValueError("Files not found.")
     return [file for file in files]
 
 
