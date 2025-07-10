@@ -2,6 +2,7 @@
   "name": "Receipt Tracker Dev Container",
   "dockerFile": "Dockerfile",
   "postCreateCommand": "pip install pre-commit && make install",
+  "postStopCommand": "make cleanup",
   "customizations": {
     "vscode": {
       "settings": {},
@@ -13,12 +14,14 @@
         "matangover.mypy",
         "mikoz.black-py",
         "ms-azuretools.vscode-containers",
-        "donjayamanne.git-extension-pack"
+        "donjayamanne.git-extension-pack",
+        "ms-vscode.makefile-tools"
       ]
     }
   },
   "remoteUser": "root",
   "mounts": [
-    "source=${localEnv:HOME}/.ssh,target=/root/.ssh,type=bind,consistency=cached"
+    "source=${localEnv:HOME}/.ssh,target=/root/.ssh,type=bind,consistency=cached",
+    "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind"
   ]
 }

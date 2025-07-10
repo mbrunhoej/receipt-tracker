@@ -9,3 +9,5 @@ deploy/helm/Chart.lock
 
 /**/node_modules
 /**/package-lock.json
+
+/logs/**
