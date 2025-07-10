@@ -1,0 +1,13 @@
+{
+  "name": "Receipt Tracker Dev Container",
+  "dockerFile": "Dockerfile",
+  "postCreateCommand": "pip install pre-commit",
+	"customizations": {
+		"vscode": {
+			"settings": {},
+			"extensions": [
+				"streetsidesoftware.code-spell-checker"
+			]
+		}
+	}
+}
