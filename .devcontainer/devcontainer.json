@@ -1,18 +1,24 @@
 {
   "name": "Receipt Tracker Dev Container",
   "dockerFile": "Dockerfile",
-  "postCreateCommand": "pip install pre-commit",
+  "postCreateCommand": "pip install pre-commit && make install",
   "customizations": {
-	"vscode": {
-	  "settings": {},
-	  "extensions": [
-		"streetsidesoftware.code-spell-checker"	
-	  ]
-	}
+    "vscode": {
+      "settings": {},
+      "extensions": [
+        "streetsidesoftware.code-spell-checker",
+        "redhat.vscode-yaml",
+        "ms-kubernetes-tools.vscode-kubernetes-tools",
+        "donjayamanne.python-extension-pack",
+        "matangover.mypy",
+        "mikoz.black-py",
+        "ms-azuretools.vscode-containers",
+        "donjayamanne.git-extension-pack"
+      ]
+    }
   },
-  "remoteUser": "root",  
+  "remoteUser": "root",
   "mounts": [
-      "source=${localEnv:HOME}/.ssh,target=/root/.ssh,type=bind,consistency=cached",
+    "source=${localEnv:HOME}/.ssh,target=/root/.ssh,type=bind,consistency=cached"
   ]
-
 }

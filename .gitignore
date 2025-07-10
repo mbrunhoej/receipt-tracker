@@ -1,6 +1,8 @@
+.vscode/**
 
 /**/.env
 __pycache__/
+/**/*.egg-info
 
 deploy/helm/charts/*
 deploy/helm/Chart.lock
