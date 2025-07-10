@@ -2,4 +2,3 @@ black
 mypy
 isort
 autoflake8
-pre-commit
