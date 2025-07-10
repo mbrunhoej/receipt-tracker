@@ -2,12 +2,17 @@
   "name": "Receipt Tracker Dev Container",
   "dockerFile": "Dockerfile",
   "postCreateCommand": "pip install pre-commit",
-	"customizations": {
-		"vscode": {
-			"settings": {},
-			"extensions": [
-				"streetsidesoftware.code-spell-checker"
-			]
-		}
+  "customizations": {
+	"vscode": {
+	  "settings": {},
+	  "extensions": [
+		"streetsidesoftware.code-spell-checker"	
+	  ]
 	}
+  },
+  "remoteUser": "root",  
+  "mounts": [
+      "source=${localEnv:HOME}/.ssh,target=/root/.ssh,type=bind,consistency=cached",
+  ]
+
 }
