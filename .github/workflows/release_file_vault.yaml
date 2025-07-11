@@ -39,6 +39,7 @@ jobs:
         run: mypy src/services/file-vault --explicit-package-bases
 
   build-file-vault-container:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.set-image.outputs.image }}
