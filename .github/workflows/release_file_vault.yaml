@@ -4,8 +4,6 @@ on:
   push:
     paths:
       - 'src/services/file-vault/**'
-    branches:
-      - initial
 
 jobs:
 
