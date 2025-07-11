@@ -2,3 +2,5 @@ black
 mypy
 isort
 autoflake8
+
+types-requests
