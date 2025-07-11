@@ -1,6 +1,7 @@
-import redis
-import typing
 import logging
+import typing
+
+import redis
 
 
 class Cache:
@@ -22,9 +23,7 @@ class Cache:
         logging.debug(
             f"Connecting to Redis at {self._address}:{self._port} with username {self._username}."
         )
-        connection = redis.Redis(
-            host=self._address, port=self._port, decode_responses=True
-        )
+        connection = redis.Redis(host=self._address, port=self._port, decode_responses=True)
         self._connection = connection
 
     def test_connection(self) -> bool:
@@ -36,20 +35,14 @@ class Cache:
         except redis.ConnectionError:
             return False
 
-    def set(
-        self, token: str, key: str, value: typing.Any, expire: int | None = None
-    ) -> None:
+    def set(self, token: str, key: str, value: typing.Any, expire: int | None = None) -> None:
         if self._connection is None:
-            raise Exception(
-                "Cache connection is not established. Call connect() first."
-            )
+            raise Exception("Cache connection is not established. Call connect() first.")
         self._connection.set(f"{token}:{key}", value)
         if expire:
             self._connection.expire(f"{token}:{key}", expire)
 
     def get(self, token: str, key: str) -> typing.Any:
         if self._connection is None:
-            raise Exception(
-                "Cache connection is not established. Call connect() first."
-            )
+            raise Exception("Cache connection is not established. Call connect() first.")
         return self._connection.get(f"{token}:{key}")

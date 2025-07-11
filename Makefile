@@ -82,3 +82,8 @@ run-file-vault:
 	@make ensure-environment
 	@cd src/services/file-vault; \
 	python src/main.py 2>&1
+
+run-authorization-server:
+	@make ensure-environment
+	@cd src/services/authorization-server; \
+	python src/main.py 2>&1

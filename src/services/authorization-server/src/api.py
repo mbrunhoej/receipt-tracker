@@ -1,16 +1,16 @@
-from fastapi import Depends
+import logging
 from typing import Annotated
 
-import configuration
-import requests
-from fastapi import FastAPI
-from jose import jwt, JWTError
 import bcrypt
-from cache import Cache
+import configuration
 import request_forms as rf
-import logging
-from fastapi.responses import JSONResponse
+import requests
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from jose import JWTError, jwt
+
+import common
 
 logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
@@ -26,8 +26,9 @@ api.add_middleware(
     allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"], 
+    allow_headers=["*"],
 )
+
 
 @api.get("/")
 async def root() -> dict[str, str | int]:
@@ -45,7 +46,7 @@ def _verify_password(password: str, hashed_password: str) -> bool:
 # TODO make async
 def _query_user_data(username: str) -> dict:
     response = requests.get(
-        f"http://{configuration.gatway_url}/user-manager/user/data",
+        f"http://{configuration.gateway_url}/user-manager/user/data",
         params={"user": username},
     )
     if response.status_code != 200:
@@ -70,7 +71,7 @@ async def authenticate_user(user: str, password: str) -> str:
     if not _verify_password(password, data["hashed_password"]):
         raise Exception("Invalid credentials.")
     token = create_token(data)
-    cache = Cache(configuration.cache_address, port=configuration.cache_port)
+    cache = common.cache.Cache(configuration.cache_address, port=configuration.cache_port)
     cache.connect()
     cache.set(token, "user", user, expire=configuration.token_expire)
     return token
@@ -81,11 +82,13 @@ async def post_login(
     data: Annotated[rf.Login, Depends()],
 ) -> JSONResponse:
     try:
-        return JSONResponse({
-            "status": "success",
-            "token": await authenticate_user(data.username, data.password),
-            "expires_in": configuration.token_expire,
-        })
+        return JSONResponse(
+            {
+                "status": "success",
+                "token": await authenticate_user(data.username, data.password),
+                "expires_in": configuration.token_expire,
+            }
+        )
     except Exception as e:
         logging.error(f"Authentication failed for user {data.username}: {e}")
         return JSONResponse({"status": "error", "message": str(e)}, status_code=401)
@@ -97,7 +100,7 @@ async def introspect_token(
 ) -> JSONResponse:
     try:
         logging.debug(f"Introspecting token: {data.token}")
-        cache = Cache(configuration.cache_address, port=configuration.cache_port)
+        cache = common.cache.Cache(configuration.cache_address, port=configuration.cache_port)
         cache.connect()
         user = cache.get(data.token, "user")
         active = cache.get(data.token, "active")
@@ -109,18 +112,12 @@ async def introspect_token(
             )
     except Exception as e:
         logging.error(f"Cache error during introspection: {e}")
-        return JSONResponse(
-            status_code=500, content={"active": False, "message": "Cache error."}
-        )
+        return JSONResponse(status_code=500, content={"active": False, "message": "Cache error."})
 
     try:
         jwt.decode(data.token, configuration.hashing_key, algorithms=["HS256"])
         logging.debug(f"Token {data.token} is valid for user {user}.")
-        return JSONResponse(
-            status_code=200, content={"active": True, "user": user}
-        )
+        return JSONResponse(status_code=200, content={"active": True, "user": user})
     except JWTError as e:
         logging.error(f"Token introspection failed: {e}")
-        return JSONResponse(
-            status_code=401, content={"active": False, "message": str(e)}
-        )
+        return JSONResponse(status_code=401, content={"active": False, "message": str(e)})
