@@ -1,5 +1,6 @@
 
 install:
+	pip install --upgrade pip
 	find . -name requirements.txt -exec pip install -r {} \;
 	pip install -e src/common
 

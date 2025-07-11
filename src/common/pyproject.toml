@@ -9,3 +9,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["common"]
+
+[tool.mypy]
+mypy_path = "src/common"
+explicit_package_bases = true
