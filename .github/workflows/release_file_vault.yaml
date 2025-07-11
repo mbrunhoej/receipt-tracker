@@ -28,7 +28,7 @@ jobs:
         run: autoflake8 --check -r src/services/file-vault
 
       - name: Run Isort validation
-        run: isort --check-only --diff --profile black --ignore-init-module-imports src/services/file-vault
+        run: isort --check-only --diff --profile black src/services/file-vault
 
       - name: Run Black validation
         run: black --check src/services/file-vault
