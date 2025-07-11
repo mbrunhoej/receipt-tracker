@@ -5,13 +5,13 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 
-import uvicorn
 import asyncio
+
 import api
 import configuration
+import uvicorn
 from db.create_database import create_database
 from db.tables.ensure_tables import ensure_tables
-import configuration
 
 
 async def initialize() -> None:

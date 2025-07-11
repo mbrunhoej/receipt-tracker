@@ -1,6 +1,6 @@
 import os
-import yaml
 
+import yaml
 
 application_name = os.getenv("APPLICATION_NAME", "Gateway")
 root_path = os.getenv("ROOT_PATH", "/")

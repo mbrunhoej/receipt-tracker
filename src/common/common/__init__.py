@@ -1,2 +1,1 @@
-# flake8: noqa
-from . import cache, database
+from . import cache, database  # noqa: F401

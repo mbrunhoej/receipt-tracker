@@ -1,9 +1,9 @@
-import uvicorn
 import asyncio
+import logging
+
 import api
 import configuration
-import logging
-import configuration
+import uvicorn
 
 
 async def initialize() -> None:

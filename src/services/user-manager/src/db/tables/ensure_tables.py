@@ -14,9 +14,7 @@ async def _verify_tables(engine: AsyncEngine, tables: list[str]) -> dict[str, bo
 
     async with engine.connect() as conn:
         result = await conn.execute(
-            text(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
-            )
+            text("SELECT table_name FROM information_schema.tables WHERE table_schema='public'")
         )
         existing_tables = {row[0] for row in result}
 

@@ -5,11 +5,11 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 
-import uvicorn
 import asyncio
+
 import api
 import configuration
-import configuration
+import uvicorn
 
 
 async def initialize() -> None:

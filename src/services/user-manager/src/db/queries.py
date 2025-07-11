@@ -1,10 +1,11 @@
+import logging
+
 from db.engine import get_engine
 from db.tables.users import User
-from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import sessionmaker
-import logging
 
 
 def get_session() -> AsyncSession:
@@ -43,7 +44,5 @@ async def get_user_from_database(username: str) -> User:
         data = result.scalar_one_or_none()
         if data is None:
             raise Exception(f"User {username} not found.")
-        logging.debug(
-            f"User {username} found, fetched data: {data}."
-        )
+        logging.debug(f"User {username} found, fetched data: {data}.")
         return data

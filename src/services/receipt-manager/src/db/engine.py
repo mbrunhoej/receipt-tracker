@@ -1,8 +1,8 @@
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncEngine
-from sqlalchemy import text
 import functools
-import configuration
 import logging
+
+import configuration
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 
 @functools.cache

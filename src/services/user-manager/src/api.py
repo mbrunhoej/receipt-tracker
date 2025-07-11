@@ -1,20 +1,13 @@
-import json
 import logging
+from typing import Annotated
 
+import bcrypt
 import configuration
 import db
 import db.queries
-
-import fastapi
-from db.queries import get_session, insert_user
-from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
 import request_forms as rf
-from typing import Annotated
-from fastapi import Depends, HTTPException, status
-import bcrypt
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-import fastapi.responses
 from fastapi.responses import JSONResponse
 
 logging.info(f"Setting root path to {configuration.root_path}")
@@ -28,11 +21,12 @@ logging.info(f"Adding CORS middleware with origins: {origins}")
 
 api.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,          # Or ["*"] for all
+    allow_origins=origins,  # Or ["*"] for all
     allow_credentials=True,
-    allow_methods=["*"],            # e.g. ["GET", "POST"]
-    allow_headers=["*"],            # e.g. ["Content-Type", "Authorization"]
+    allow_methods=["*"],  # e.g. ["GET", "POST"]
+    allow_headers=["*"],  # e.g. ["Content-Type", "Authorization"]
 )
+
 
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode("utf-8")

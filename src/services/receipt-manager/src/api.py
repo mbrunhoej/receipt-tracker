@@ -1,18 +1,21 @@
 import logging
 
 import configuration
-from fastapi import FastAPI
-import requests
-from db.tables.receipts import Receipt
 import db
 import db.queries
+import requests
+from db.tables.receipts import Receipt
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import delete, select, text
+from sqlalchemy import select
+
 
 def validate_token(token: str) -> dict:
     logging.debug(f"Validating token: {token}")
-    logging.debug(f" Sending introspection request to http://{configuration.gatway_url}/authorization-server/introspect")
+    logging.debug(
+        f" Sending introspection request to http://{configuration.gatway_url}/authorization-server/introspect"
+    )
     response = requests.post(
         f"http://{configuration.gatway_url}/authorization-server/introspect",
         data=f"token={token}",
@@ -28,6 +31,7 @@ def validate_token(token: str) -> dict:
         raise Exception("Token is not active")
     return token_data
 
+
 logging.info(f"Setting root path to {configuration.root_path}")
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
@@ -39,10 +43,10 @@ logging.info(f"Adding CORS middleware with origins: {origins}")
 
 api.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,          # Or ["*"] for all
+    allow_origins=origins,  # Or ["*"] for all
     allow_credentials=True,
-    allow_methods=["*"],            # e.g. ["GET", "POST"]
-    allow_headers=["*"],            # e.g. ["Content-Type", "Authorization"]
+    allow_methods=["*"],  # e.g. ["GET", "POST"]
+    allow_headers=["*"],  # e.g. ["Content-Type", "Authorization"]
 )
 
 
@@ -53,10 +57,11 @@ async def root() -> dict[str, str | int]:
         "root_path": configuration.root_path,
     }
 
+
 @api.get("/receipts")
 async def get_receipts(token: str) -> JSONResponse:
     try:
-        user_data = validate_token(token)
+        validate_token(token)
     except Exception as e:
         logging.error(f"Token validation failed: {e}")
         return JSONResponse(status_code=401, content={"error": str(e)})

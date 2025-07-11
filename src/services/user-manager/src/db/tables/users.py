@@ -1,10 +1,9 @@
-from sqlmodel import SQLModel, Field
-from sqlalchemy.orm import declarative_base
-from datetime import datetime, timezone
-from db.engine import get_engine
-from sqlalchemy import Column, event
 import logging
+from datetime import datetime
 from typing import Optional
+
+from sqlalchemy import event
+from sqlmodel import Field, SQLModel
 
 
 class User(SQLModel, table=True):
