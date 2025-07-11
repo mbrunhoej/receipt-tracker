@@ -1,5 +1,13 @@
-from db.engine import create_engine
+import configuration
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-database_engine = create_engine(autocommit=True, pool_size=5)
+import common
+
+database_engine = engine = common.database.create_engine(
+    user=configuration.database_username,
+    password=configuration.database_password,
+    address=configuration.database_address,
+    port=configuration.database_port,
+    pool_size=5,
+)
 database_session_maker = async_sessionmaker(bind=database_engine, expire_on_commit=False)

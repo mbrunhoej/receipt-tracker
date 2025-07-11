@@ -5,16 +5,16 @@ repos:
     hooks:
       - id: autoflake
         args: ['--in-place', '--remove-unused-variables', '--remove-all-unused-imports', '--ignore-init-module-imports']
-        files: ^src/services/file-vault/
+        files: ^src/
   - repo: https://github.com/PyCQA/isort
     rev: 5.13.2
     hooks:
       - id: isort
         name: isort (Python)
         args: ["--profile", "black"]
-        files: ^src/services/file-vault/
+        files: ^src/
   - repo: https://github.com/psf/black
     rev: 24.4.2
     hooks:
       - id: black
-        files: ^src/services/file-vault/
+        files: ^src/

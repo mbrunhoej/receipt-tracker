@@ -80,4 +80,4 @@ cleanup:
 run-file-vault:
 	@make ensure-environment
 	@cd src/services/file-vault; \
-	python src/main.py > ../../../logs/file-vault.log 2>&1
+	python src/main.py 2>&1
