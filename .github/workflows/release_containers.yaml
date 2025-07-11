@@ -9,7 +9,7 @@ on:
       - 'src/services/receipt-manager/**'
       - 'src/services/user-manager/**'
     branches:
-      - initial
+      - never
 
 jobs:
   build-images:

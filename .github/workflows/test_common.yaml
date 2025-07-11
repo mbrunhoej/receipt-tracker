@@ -28,7 +28,7 @@ jobs:
         run: autoflake8 --check -r src/common
 
       - name: Run Isort validation
-        run: isort --check-only --diff --profile black src/common
+        run: isort --check-only --diff --profile  black --ignore-init-module-imports src/common
 
       - name: Run Black validation
         run: black --check src/common
