@@ -5,3 +5,4 @@ autoflake8
 
 types-requests
 types-python-jose
+types-sqlalchemy
