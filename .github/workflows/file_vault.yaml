@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'src/services/file-vault/**'
+      - 'src/common/**'
 
 jobs:
 
