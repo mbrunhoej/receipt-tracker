@@ -15,4 +15,4 @@ minio_bucket_name = os.getenv("MINIO_BUCKET_NAME", "receipt-tracker")
 minio_address = os.getenv("MINIO_ADDRESS", "host.docker.internal:9000")
 minio_secure = os.getenv("MINIO_SECURE", "false").lower() == "true"
 cache_address = os.getenv("CACHE_ADDRESS")
-gateway_url = os.getenv("GATEWAY_URL", "http://gateway:8080")
+gateway_url = os.getenv("GATEWAY_URL", "http://host.docker.internal:8000")

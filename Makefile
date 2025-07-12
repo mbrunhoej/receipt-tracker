@@ -79,16 +79,19 @@ cleanup:
 	make close-cache
 
 run-file-vault:
-	@make ensure-environment
 	@cd src/services/file-vault; \
 	python src/main.py 2>&1
 
 run-authorization-server:
-	@make ensure-environment
 	@cd src/services/authorization-server; \
 	python src/main.py 2>&1
 
 run-gateway:
-	@make ensure-environment
 	@cd src/services/gateway; \
 	python src/main.py 2>&1
+
+run-solution:
+	@make ensure-environment
+	@make run-gateway > logs/gateway.log &
+	@make run-file-vault > logs/file-vault.log &
+	@make run-authorization-server > logs/authorization-server.log &
