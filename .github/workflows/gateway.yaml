@@ -1,5 +1,5 @@
-name: Build and release gateway image
-run-name: Build gateway image
+name: Test and build gateway
+run-name: Gateway
 on:
   push:
     paths:
