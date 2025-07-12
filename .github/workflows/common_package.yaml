@@ -1,5 +1,5 @@
-name: Test common python package
-run-name: Test common python package
+name: Test command package
+run-name: Common package
 on:
   push:
     paths:

@@ -1,5 +1,5 @@
-name: Build and release file-vault image
-run-name: Build file-vault image
+name: Test and build file-vault
+run-name: File-Vault
 on:
   push:
     paths:

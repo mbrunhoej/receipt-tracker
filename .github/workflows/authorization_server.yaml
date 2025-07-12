@@ -1,5 +1,5 @@
-name: Build and release authorization-server image
-run-name: Build authorization-server image
+name: Test and build authorization-server
+run-name: Authorization-Server
 on:
   push:
     paths:
