@@ -1,0 +1,5 @@
+
+authorization-server: host.docker.internal:8080
+file-vault: host.docker.internal:8081
+user-manager: host.docker.internal:8082
+receipt-manager: host.docker.internal:8083

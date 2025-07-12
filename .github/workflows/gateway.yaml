@@ -1,0 +1,70 @@
+name: Build and release gateway image
+run-name: Build gateway image
+on:
+  push:
+    paths:
+      - 'src/services/gateway/**'
+
+jobs:
+
+  test-gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'  
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r src/services/gateway/requirements.txt
+
+      - name: Run Autoflake8 validation
+        run: autoflake8 --check -r src/services/gateway
+
+      - name: Run Isort validation
+        run: isort --check-only --diff --profile black src/services/gateway
+
+      - name: Run Black validation
+        run: black --check src/services/gateway
+
+      - name: Run mypy validation
+        run: mypy src/services/gateway --explicit-package-bases
+
+  build-gateway-container:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.set-image.outputs.image }}
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v4
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.TOKEN }}
+
+      - name: Build and Push gateway Image
+        id: set-image
+        run: |
+          service_name="gateway"
+          dir="src/services/$service_name"
+          version=$(cat "$dir/VERSION")
+          echo "📦 Building image for $service_name"
+          image_name="ghcr.io/${{ github.actor }}/$service_name:$version"
+
+          docker build -t "$image_name" -f "$dir/Dockerfile" "$dir"
+          docker push "$image_name"
+
+          docker tag "$image_name" "ghcr.io/${{ github.actor }}/$service_name:latest"
+          docker push "ghcr.io/${{ github.actor }}/$service_name:latest"
+
+          echo "image=$service_name" >> $GITHUB_OUTPUT

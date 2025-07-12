@@ -87,3 +87,8 @@ run-authorization-server:
 	@make ensure-environment
 	@cd src/services/authorization-server; \
 	python src/main.py 2>&1
+
+run-gateway:
+	@make ensure-environment
+	@cd src/services/gateway; \
+	python src/main.py 2>&1
