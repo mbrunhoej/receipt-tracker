@@ -34,6 +34,6 @@ jobs:
         run: black --check src/common
 
       - name: Run mypy validation
-        env:
-          MYPYPATH: src/common
+        #env:
+        #  MYPYPATH: src/common
         run: mypy src/common --explicit-package-bases
