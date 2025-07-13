@@ -35,6 +35,8 @@ jobs:
         run: black --check src/services/file-vault
 
       - name: Run mypy validation
+        env:
+          MYPYPATH: src/services/file-vault
         run: mypy src/services/file-vault --explicit-package-bases
 
   build-file-vault-container:
