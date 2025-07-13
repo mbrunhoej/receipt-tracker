@@ -1,10 +1,7 @@
 import dependencies
 from db.tables.files import File
 from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import (  # type: ignore[attr-defined]
-    AsyncSession,
-    async_sessionmaker,
-)
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
 async def get_file(
