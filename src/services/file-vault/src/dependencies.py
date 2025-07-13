@@ -1,5 +1,5 @@
 import configuration
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker  # type: ignore[attr-defined]
 
 import common
 
