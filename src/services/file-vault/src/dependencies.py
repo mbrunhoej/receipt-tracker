@@ -1,5 +1,5 @@
 import configuration
-from sqlmodel import async_sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 import common
 
