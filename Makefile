@@ -94,9 +94,14 @@ run-receipt-manager:
 	@cd src/services/receipt-manager; \
 	python src/main.py 2>&1
 
+run-user-manager:
+	@cd src/services/user-manager; \
+	python src/main.py 2>&1
+
 run-solution:
 	@make ensure-environment
 	@make run-gateway > logs/gateway.log &
 	@make run-file-vault > logs/file-vault.log &
 	@make run-authorization-server > logs/authorization-server.log &
 	@make run-receipt-manager > logs/receipt-manager.log &
+	@make run-user-manager > logs/user-manager.log &
