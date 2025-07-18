@@ -1,14 +1,13 @@
 import os
 
 application_name = os.getenv("APPLICATION_NAME", "UserManager")
-root_path = os.getenv("ROOT_PATH", "/")
-
-with open("/VERSION", "r") as file:
-    version = file.read().strip()
-version = os.getenv("VERSION", version)
+root_path = os.getenv("ROOT_PATH", "")
+version = os.getenv("VERSION", "0.0.0")
 port = int(os.getenv("PORT", 8084))
 database_name = os.getenv("DATABASE_NAME", "user_manager")
-database_address = os.getenv("DATABASE_ADDRESS", "localhost")
+database_address = os.getenv("DATABASE_ADDRESS", "host.docker.internal")
 database_port = int(os.getenv("DATABASE_PORT", 5432))
-database_username = os.getenv("DATABASE_USERNAME", "user_manager")
-database_password = os.getenv("DATABASE_PASSWORD", "")
+database_username = os.getenv("DATABASE_USERNAME", "postgres")
+database_password = os.getenv("DATABASE_PASSWORD", "postgres")
+cache_address = os.getenv("CACHE_ADDRESS")
+gateway_url = os.getenv("GATEWAY_URL", "http://host.docker.internal:8000")

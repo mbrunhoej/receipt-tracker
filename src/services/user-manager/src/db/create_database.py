@@ -1,13 +1,19 @@
 import logging
 
 import configuration
-from db.queries import get_engine
 from sqlalchemy import text
+
+import common
 
 
 async def create_database() -> None:
-    engine = get_engine(autocommit=True)
-
+    engine = common.database.create_engine(
+        user=configuration.database_username,
+        password=configuration.database_password,
+        address=configuration.database_address,
+        port=configuration.database_port,
+        autocommit=True,
+    )
     async with engine.begin() as conn:
         # Using text() to make the string executable
         query = text(f"SELECT 1 FROM pg_database WHERE datname='{configuration.database_name}'")
