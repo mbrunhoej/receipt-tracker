@@ -37,7 +37,7 @@ jobs:
       - name: Run mypy validation
         env:
           MYPYPATH: src/common:src/services/file-vault/src
-        run: MYPYPATH="src/common:src/services/file-vault/src" mypy src/services/file-vault --explicit-package-bases
+        run: mypy src/services/file-vault --explicit-package-bases
 
   build-file-vault-container:
     if: github.ref == 'refs/heads/main'
