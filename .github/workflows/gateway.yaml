@@ -36,7 +36,7 @@ jobs:
 
       - name: Run mypy validation
         env:
-          MYPYPATH: src/services/gateway
+          MYPYPATH: src/common:src/services/gateway/src
         run: mypy src/services/gateway --explicit-package-bases
 
   build-gateway-container:

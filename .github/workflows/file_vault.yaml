@@ -36,7 +36,7 @@ jobs:
 
       - name: Run mypy validation
         env:
-          MYPYPATH: src
+          MYPYPATH: src/common:src/services/file-vault/src
         run: mypy src/services/file-vault --explicit-package-bases
 
   build-file-vault-container:
