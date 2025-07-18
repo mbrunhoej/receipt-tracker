@@ -1,14 +1,9 @@
 import logging
 
 import configuration
-import db
-import db.queries
 import requests
-from db.tables.receipts import Receipt
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from sqlalchemy import select
 
 
 def validate_token(token: str) -> dict:
@@ -58,15 +53,15 @@ async def root() -> dict[str, str | int]:
     }
 
 
-@api.get("/receipts")
-async def get_receipts(token: str) -> JSONResponse:
-    try:
-        validate_token(token)
-    except Exception as e:
-        logging.error(f"Token validation failed: {e}")
-        return JSONResponse(status_code=401, content={"error": str(e)})
-
-    engine = db.queries.get_engine()
-    async with engine.begin() as conn:
-        result = await conn.execute(select(Receipt).where(Receipt.owner_id == id))
-        return result.mappings().all()
+# @api.get("/receipts")
+# async def get_receipts(token: str) -> JSONResponse:
+#     try:
+#         validate_token(token)
+#     except Exception as e:
+#         logging.error(f"Token validation failed: {e}")
+#         return JSONResponse(status_code=401, content={"error": str(e)})
+#
+#     engine = db.queries.get_engine()
+#     async with engine.begin() as conn:
+#         result = await conn.execute(select(Receipt).where(Receipt.owner_id == id))
+#         return result.mappings().all()

@@ -1,1 +1,2 @@
-from . import cache, database  # noqa: F401
+from . import cache  # noqa: F401
+from . import database  # noqa: F401

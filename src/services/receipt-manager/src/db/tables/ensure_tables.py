@@ -1,8 +1,10 @@
 import logging
 
-from db.engine import get_engine
+import configuration
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlmodel import SQLModel, text
+
+import common
 
 
 async def _create_tables(engine: AsyncEngine) -> None:
@@ -22,7 +24,13 @@ async def _verify_tables(engine: AsyncEngine, tables: list[str]) -> dict[str, bo
 
 
 async def ensure_tables():
-    engine = get_engine()
+    engine = common.database.create_engine(
+        user=configuration.database_username,
+        password=configuration.database_password,
+        address=configuration.database_address,
+        port=configuration.database_port,
+        autocommit=True,
+    )
     tables = SQLModel.metadata.tables.keys()
     table_status = await _verify_tables(engine, tables)
     if not all(table_status.values()):

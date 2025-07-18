@@ -78,6 +78,10 @@ cleanup:
 	make close-object-storage
 	make close-cache
 
+run-gateway:
+	@cd src/services/gateway; \
+	python src/main.py 2>&1
+
 run-file-vault:
 	@cd src/services/file-vault; \
 	python src/main.py 2>&1
@@ -86,8 +90,8 @@ run-authorization-server:
 	@cd src/services/authorization-server; \
 	python src/main.py 2>&1
 
-run-gateway:
-	@cd src/services/gateway; \
+run-receipt-manager:
+	@cd src/services/receipt-manager; \
 	python src/main.py 2>&1
 
 run-solution:
@@ -95,3 +99,4 @@ run-solution:
 	@make run-gateway > logs/gateway.log &
 	@make run-file-vault > logs/file-vault.log &
 	@make run-authorization-server > logs/authorization-server.log &
+	@make run-receipt-manager > logs/receipt-manager.log &
