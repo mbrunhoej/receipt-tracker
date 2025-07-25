@@ -39,7 +39,7 @@ export default defineComponent({
   methods: {
     async handleRegister(): Promise<void> {
       try {
-        const response = await fetch('/api/user-manager/user', {
+        const response = await fetch(`api/user-manager/user`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
@@ -49,12 +49,16 @@ export default defineComponent({
           credentials: 'include'
         });
 
-        if (!response.ok) throw new Error('Registration failed');
-
+        if (!response.ok) {
+          const errorData = await response.json();
+          console.error('Registration failed:', errorData);
+          throw new Error(errorData?.error || "Registration failed");
+        }
         const data = await response.json();
         alert('Registered successfully!');
         this.$router.push('/login');
       } catch (error: any) {
+
         alert(`Registration Error: ${error.message}`);
       }
     },

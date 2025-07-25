@@ -2,7 +2,7 @@ FROM python:3.11-slim
 
 # Optional system dependencies
 RUN apt-get update && apt-get install -y \
-    build-essential git curl openssh-client docker.io && \
+    build-essential git curl openssh-client docker.io bash-completion && \
     rm -rf /var/lib/apt/lists/*
 
 # Set working directory

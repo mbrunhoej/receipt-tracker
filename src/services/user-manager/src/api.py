@@ -87,19 +87,20 @@ async def _create_user(username: str, password: str) -> None:
     validate_password(password)
     hashed_password = hash_password(password)
     await db.queries.insert_user(username, hashed_password)
+    logging.info(f"User {username} created successfully.")
 
 
 @api.post("/user")
-async def create_user(data: Annotated[rf.NewUser, Depends()]) -> dict[str, str]:
+async def create_user(data: Annotated[rf.NewUser, Depends()]) -> JSONResponse:
     try:
         await _create_user(data.username, data.password)
-        return {
-            "result": "success",
-        }
+        return JSONResponse(
+            {
+                "result": "success",
+            }
+        )
     except Exception as e:
-        return {
-            "error": str(e),
-        }
+        return JSONResponse(status_code=400, content={"error": str(e)})
 
 
 @api.get("/user/data")
@@ -107,6 +108,7 @@ async def get_data(user: str) -> JSONResponse:
     try:
         logging.debug(f"Fetching hashed password for user: {user}")
         data = await db.queries.get_user_from_database(user)
+        logging.debug(f"Data retrieved for user {user}: {data}")
         return JSONResponse(data)
     except Exception as e:
         return JSONResponse(

@@ -39,7 +39,7 @@ export default defineComponent({
   methods: {
     async handleLogin(): Promise<void> {
       try {
-        const response = await fetch('/api/authorization-server/token', {
+        const response = await fetch(`api/authorization-server/token`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({

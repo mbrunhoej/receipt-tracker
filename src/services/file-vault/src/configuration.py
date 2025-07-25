@@ -1,9 +1,9 @@
 import os
 
 application_name = os.getenv("APPLICATION_NAME", "FileVault")
-root_path = os.getenv("ROOT_PATH", "")
+root_path = os.getenv("ROOT_PATH", "/api/file-vault")
 version = os.getenv("VERSION", "0.0.0")
-port = int(os.getenv("PORT", 8082))
+port = int(os.getenv("PORT", 8002))
 database_name = os.getenv("DATABASE_NAME", "file_vault")
 database_address = os.getenv("DATABASE_ADDRESS", "host.docker.internal")
 database_port = int(os.getenv("DATABASE_PORT", 5432))

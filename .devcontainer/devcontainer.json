@@ -1,7 +1,7 @@
 {
   "name": "Receipt Tracker Dev Container",
   "dockerFile": "Dockerfile",
-  "postCreateCommand": "pip install pre-commit && make install",
+  "postCreateCommand": "pip install pre-commit && make cleanup && make install",
   "customizations": {
     "vscode": {
       "settings": {},

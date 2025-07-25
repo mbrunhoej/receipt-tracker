@@ -30,6 +30,7 @@ async def ensure_tables():
         address=configuration.database_address,
         port=configuration.database_port,
         autocommit=True,
+        database=configuration.database_name,
     )
     tables = SQLModel.metadata.tables.keys()
     table_status = await _verify_tables(engine, tables)

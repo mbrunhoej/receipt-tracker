@@ -40,13 +40,16 @@ async def root() -> dict[str, str | int]:
 
 
 def _verify_password(password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw(password.encode(), hashed_password.encode())
+    try:
+        return bcrypt.checkpw(password.encode(), hashed_password.encode())
+    except Exception as e:
+        logging.error(f"Password verification failed: {e}")
+        return False
 
 
-# TODO make async
 def _query_user_data(username: str) -> dict:
     response = requests.get(
-        f"http://{configuration.gateway_url}/user-manager/user/data",
+        f"{configuration.gateway_url}/user-manager/user/data",
         params={"user": username},
     )
     if response.status_code != 200:
@@ -68,12 +71,16 @@ def create_token(user_data: dict) -> str:
 async def authenticate_user(user: str, password: str) -> str:
     data = _query_user_data(user)
     logging.info(f"Fetched user data: {data}")
-    if not _verify_password(password, data["hashed_password"]):
+    if not _verify_password(password, data["password_hash"]):
+        logging.debug(f"Password verification failed for user {user}.")
         raise Exception("Invalid credentials.")
+    logging.info(f"Password for user {user} verified successfully.")
     token = create_token(data)
+    logging.info(f"Token created for user {user}: {token}")
     cache = common.cache.Cache(configuration.cache_address, port=configuration.cache_port)
     cache.connect()
     cache.set(token, "user", user, expire=configuration.token_expire)
+    logging.info(f"Token {token} stored in cache for user {user}.")
     return token
 
 
@@ -81,6 +88,7 @@ async def authenticate_user(user: str, password: str) -> str:
 async def post_login(
     data: Annotated[rf.Login, Depends()],
 ) -> JSONResponse:
+    logging.debug(f"Authentication user {data.username}")
     try:
         return JSONResponse(
             {
