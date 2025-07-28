@@ -1,5 +1,11 @@
-import asyncio
 import logging
+
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
+
+import asyncio
 
 import api
 import configuration
@@ -14,7 +20,7 @@ async def initialize() -> None:
 
 
 async def main() -> None:
-    config = uvicorn.Config(api.api, port=configuration.port, host="0.0.0.0")
+    config = uvicorn.Config(api.api, port=configuration.port, host="0.0.0.0", log_config=None)
     server = uvicorn.Server(config)
 
     await server.serve()

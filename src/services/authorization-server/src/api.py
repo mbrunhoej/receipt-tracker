@@ -12,7 +12,7 @@ from jose import JWTError, jwt
 
 import common
 
-logging.info(f"Setting root path to {configuration.root_path}")
+logging.info(f'Setting root path to "{configuration.root_path}"')
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
 origins = [

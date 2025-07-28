@@ -37,7 +37,6 @@ async def insert_file(
     async with session_maker() as session:
         async with session.begin():
             session.add(file)
-        # commit is automatic after session.begin() context
 
 
 async def delete_file(

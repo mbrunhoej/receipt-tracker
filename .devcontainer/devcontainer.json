@@ -13,6 +13,7 @@
         "mikoz.black-py",
         "ms-azuretools.vscode-containers",
         "donjayamanne.git-extension-pack",
+        "Vue.volar"
       ]
     }
   },
