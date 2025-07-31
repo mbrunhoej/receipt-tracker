@@ -52,7 +52,6 @@ export default defineComponent({
         if (!response.ok) throw new Error('Login failed');
 
         const data: { token: string; expires_in: number } = await response.json();
-        console.log(data)
         document.cookie = `token=${data.token}; path=/; max-age=${data.expires_in}; samesite=strict`;
         this.$router.push('/home');
       } catch (error: unknown) {

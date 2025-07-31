@@ -1,40 +1,81 @@
 <template>
   <div class="min-h-screen flex items-center justify-center bg-gray-100">
 
+    <div class="w-full max-w-2xl bg-white p-8 rounded shadow">
+      <button @click="OpenReceiptFrom" class="text-blue-500 hover:underline mb-4">
+        {{ 'Add Receipt' }}
+      </button>
 
-    <!-- Add Receipt Button -->
-    <button @click="OpenReceiptFrom" class="text-blue-500 hover:underline ml-1">
-      {{ 'Add Receipt' }}
-    </button>
+      <div v-if="showForm" class="border p-4 rounded bg-gray-50">
+        <h3 class="text-lg font-semibold mb-4">New Receipt</h3>
 
-    <!-- Receipt Form -->
-    <div v-if="showForm" class="mt-4 border p-4 rounded bg-gray-50">
-      <h3 class="text-lg font-semibold mb-2">New Receipt</h3>
-      <input
-        v-model="newReceipt"
-        type="text"
-        placeholder="Enter receipt name"
-        class="border rounded px-3 py-2 w-full mb-2"
-      />
-      <div class="flex justify-end space-x-2">
-        <button
-          @click="SubmitReceipt"
-          class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
-        >
-          Save
-        </button>
-        <button
-          @click="CancelForm"
-          class="bg-gray-300 px-4 py-2 rounded hover:bg-gray-400"
-        >
-          Cancel
-        </button>
+        <div class="grid gap-4">
+          <div class="grid grid-cols-3 items-center">
+            <label class="font-medium col-span-1">Receipt Name:</label>
+            <input
+              v-model="newReceiptName"
+              type="text"
+              placeholder="Enter receipt name"
+              class="border rounded px-3 py-2 col-span-2"
+            />
+          </div>
+
+          <div class="grid grid-cols-3 items-center">
+            <label class="font-medium col-span-1">Bought At:</label>
+            <input
+              v-model="newReceiptBoughtAt"
+              type="text"
+              placeholder="Enter where it was bought"
+              class="border rounded px-3 py-2 col-span-2"
+            />
+          </div>
+
+          <div class="grid grid-cols-3 items-center">
+            <label class="font-medium col-span-1">Purchase Date:</label>
+            <input
+              v-model="newReceiptPurchaseDate"
+              type="date"
+              class="border rounded px-3 py-2 col-span-2"
+            />
+          </div>
+
+          <div class="grid grid-cols-3 items-center">
+            <label class="font-medium col-span-1">Complaint Expiration:</label>
+            <input
+              v-model="newReceiptRightOfComplaintExpiration"
+              type="date"
+              class="border rounded px-3 py-2 col-span-2"
+            />
+          </div>
+
+          <div class="grid grid-cols-3 items-center">
+            <label class="font-medium col-span-1">Warranty Expiration:</label>
+            <input
+              v-model="newReceiptWarrantyExpiration"
+              type="date"
+              class="border rounded px-3 py-2 col-span-2"
+            />
+          </div>
+        </div>
+
+        <div class="flex justify-end space-x-2 mt-6">
+          <button
+            @click="SubmitReceipt"
+            class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
+          >
+            Save
+          </button>
+          <button
+            @click="CancelForm"
+            class="bg-gray-300 px-4 py-2 rounded hover:bg-gray-400"
+          >
+            Cancel
+          </button>
+        </div>
       </div>
-    </div>
 
-    <div class="w-full max-w-md bg-white p-8 rounded shadow">
-      <p class="mt-4 text-center text-sm">
-        <button @click="SignOut" class="text-blue-500 hover:underline ml-1">
+      <p class="mt-6 text-center text-sm">
+        <button @click="SignOut" class="text-blue-500 hover:underline">
           {{ 'Logout' }}
         </button>
       </p>
@@ -52,23 +93,51 @@ export default defineComponent({
   setup() {
 
     const showForm = ref(false)
-    const newReceipt = ref('')
-    const selectedReceipt = ref('')
+    const newReceiptName = ref('')
+    const newReceiptPurchaseDate = ref('')
+    const newReceiptRightOfComplaintExpiration = ref('')
+    const newReceiptWarrantyExpiration = ref('')
+    const newReceiptBoughtAt = ref('')
 
     const receipts: string[] = []
 
-    function OpenReceiptFrom(): void {
-      console.log("showForm", showForm.value)
-      showForm.value = true
-      console.log("showForm", showForm.value)
-      newReceipt.value = ''
+    function getCookie(name: string): string | null {
+      const value = `; ${document.cookie}`;
+      const parts = value.split(`; ${name}=`);
+      if (parts.length === 2) return parts.pop()?.split(';').shift() || null;
+      return null;
     }
 
-    function SubmitReceipt(): void {
-      const name = newReceipt.value.trim()
-      if (name && !receipts.includes(name)) {
-        receipts.push(name)
-        selectedReceipt.value = name
+    function OpenReceiptFrom(): void {
+      showForm.value = true
+      newReceiptName.value = ''
+      newReceiptPurchaseDate.value = ''
+      newReceiptRightOfComplaintExpiration.value = ''
+      newReceiptWarrantyExpiration.value = ''
+      newReceiptBoughtAt.value = ''
+    }
+
+    async function SubmitReceipt(): void {
+      try {
+        const response = await fetch(`api/receipt-manager/receipt`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            token: getCookie('token'),
+            name: newReceiptName.value,
+            rightOfComplaintExpiration: newReceiptRightOfComplaintExpiration.value,
+            warrantyExpiration: newReceiptWarrantyExpiration.value,
+            purchaseDate: newReceiptPurchaseDate.value,
+            boughtAt: newReceiptBoughtAt.value
+          }),
+        });
+
+        if (!response.ok) throw new Error('Failed to create receipt');
+
+      } catch (error: unknown) {
+          if (response.status == 401) {
+            SignOut()
+          }
       }
       ResetForm()
     }
@@ -78,8 +147,12 @@ export default defineComponent({
     }
 
     function ResetForm(): void {
-      newReceipt.value = ''
       showForm.value = false
+      newReceiptName.value = ''
+      newReceiptPurchaseDate.value = ''
+      newReceiptRightOfComplaintExpiration.value = ''
+      newReceiptWarrantyExpiration.value = ''
+      newReceiptBoughtAt.value = ''
     }
 
     function SignOut(): void {
@@ -94,7 +167,11 @@ export default defineComponent({
       ResetForm,
       SignOut,
       showForm,
-      newReceipt,
+      newReceiptName,
+      newReceiptPurchaseDate,
+      newReceiptRightOfComplaintExpiration,
+      newReceiptWarrantyExpiration,
+      newReceiptBoughtAt,
     };
   },
 

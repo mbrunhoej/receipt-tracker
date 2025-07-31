@@ -51,7 +51,6 @@ export default defineComponent({
 
         if (!response.ok) {
           const errorData = await response.json();
-          console.error('Registration failed:', errorData);
           throw new Error(errorData?.error || "Registration failed");
         }
         const data = await response.json();

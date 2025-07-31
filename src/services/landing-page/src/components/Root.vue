@@ -41,14 +41,12 @@ async function introspectToken(token: string): Promise<string | null> {
     });
 
     if (!response.ok) {
-      console.error('Introspection failed:', response.statusText);
       return null;
     }
 
     const data = await response.json();
     return data.active ? data.username ?? '(unknown)' : null;
   } catch (error: any) {
-    console.error('Introspection error:', error.message);
     return null;
   }
 }

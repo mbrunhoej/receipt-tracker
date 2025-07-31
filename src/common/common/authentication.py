@@ -5,12 +5,15 @@ import requests
 
 
 @dataclass
-class Token:
-    active: bool
-    user: str
+class User:
+    id: int
 
 
-def validate_token(token: str, gateway_url: str) -> Token:
+class UnauthenticatedError(Exception):
+    pass
+
+
+def validate_token(token: str, gateway_url: str) -> User:
     logging.debug(f"Validating token: {token}")
     logging.debug(
         f" Sending introspection request to {gateway_url}/authorization-server/introspect"
@@ -37,4 +40,9 @@ def validate_token(token: str, gateway_url: str) -> Token:
 
     logging.debug(f"Token for user {token_data.get('user', 'unknown')} is valid")
     logging.debug(f"Token data: {token_data}")
-    return Token(active=token_data.get("active", False), user=token_data.get("user"))
+
+    if token_data.get("active") != True:
+        logging.info(f"Token for user {token_data.get('user', 'unknown')} is not active")
+        raise UnauthenticatedError
+
+    return User(token_data.get("id"))
