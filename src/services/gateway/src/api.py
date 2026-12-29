@@ -1,9 +1,10 @@
+import json
 import logging
 
 import configuration
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 logging.info(f'Setting root path to "{configuration.root_path}"')
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
@@ -16,7 +17,9 @@ async def forward_request(service_url: str, method: str, path: str, body=None, h
         return response
 
 
-@api.api_route("/{service}/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+@api.api_route(
+    "/{service}/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
+)
 async def gateway(service: str, path: str, request: Request):
     if service not in configuration.services:
         raise HTTPException(status_code=404, detail="Service not found")
@@ -49,5 +52,12 @@ async def gateway(service: str, path: str, request: Request):
         body,
         headers,
     )
-
-    return JSONResponse(status_code=response.status_code, content=response.json())
+    try:
+        content = response.json()
+        return JSONResponse(status_code=response.status_code, content=content)
+    except json.decoder.JSONDecodeError:
+        return Response(
+            status_code=response.status_code,
+            content=response.content,
+            headers=dict(response.headers),
+        )

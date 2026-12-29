@@ -103,8 +103,8 @@ async def create_user(data: Annotated[rf.NewUser, Depends()]) -> JSONResponse:
         return JSONResponse(status_code=400, content={"error": str(e)})
 
 
-@api.get("/user/data")
-async def get_data(user: str) -> JSONResponse:
+@api.get("/user/{user}")
+async def get_user(user: str) -> JSONResponse:
     try:
         logging.debug(f"Fetching hashed password for user: {user}")
         data = await db.queries.get_user_from_database(user)

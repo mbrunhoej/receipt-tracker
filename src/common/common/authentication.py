@@ -2,6 +2,10 @@ import logging
 from dataclasses import dataclass
 
 import requests
+from fastapi.security import OAuth2PasswordBearer
+
+_gateway_url = "http://localhost:8001"
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{_gateway_url}/token")
 
 
 @dataclass
@@ -21,10 +25,10 @@ def validate_token(token: str, gateway_url: str) -> User:
 
     response = requests.post(
         f"{gateway_url}/authorization-server/introspect",
-        data={"token": token},
         headers={
             "accept": "application/json",
             "Content-Type": "application/x-www-form-urlencoded",
+            "Authorization": f"Bearer {token}",
         },
     )
 

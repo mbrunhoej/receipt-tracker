@@ -3,11 +3,11 @@ from typing import Annotated
 
 import bcrypt
 import configuration
-import request_forms as rf
 import requests
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.security import OAuth2PasswordRequestForm
 from jose import JWTError, jwt
 
 import common
@@ -15,9 +15,7 @@ import common
 logging.info(f'Setting root path to "{configuration.root_path}"')
 api = FastAPI(root_path=configuration.root_path, redirect_slashes=False)
 
-origins = [
-    "https://receipt-tracker.lan",
-]
+origins = ["https://receipt-tracker.lan", "http://localhost:8003"]
 
 logging.info(f"Adding CORS middleware with origins: {origins}")
 
@@ -49,8 +47,7 @@ def _verify_password(password: str, hashed_password: str) -> bool:
 
 def _query_user_data(username: str) -> dict:
     response = requests.get(
-        f"{configuration.gateway_url}/user-manager/user/data",
-        params={"user": username},
+        f"{configuration.gateway_url}/user-manager/user/{username}",
     )
     if response.status_code != 200:
         logging.error(
@@ -85,16 +82,13 @@ async def authenticate_user(user: str, password: str) -> str:
 
 
 @api.post("/token")
-async def post_login(
-    data: Annotated[rf.Login, Depends()],
-) -> JSONResponse:
+async def post_login(data: Annotated[OAuth2PasswordRequestForm, Depends()]) -> JSONResponse:
     logging.debug(f"Authentication user {data.username}")
     try:
         return JSONResponse(
             {
-                "status": "success",
-                "token": await authenticate_user(data.username, data.password),
-                "expires_in": configuration.token_expire,
+                "access_token": await authenticate_user(data.username, data.password),
+                "token_type": "bearer",
             }
         )
     except Exception as e:
@@ -102,15 +96,20 @@ async def post_login(
         return JSONResponse({"status": "error", "message": str(e)}, status_code=401)
 
 
+@api.options("/token")
+async def preflight_token() -> JSONResponse:
+    return JSONResponse(status_code=204)
+
+
 @api.post("/introspect")
 async def introspect_token(
-    data: Annotated[rf.TokenHeader, Depends(rf.TokenHeader)],
+    token: Annotated[str, Depends(common.authentication.oauth2_scheme)],
 ) -> JSONResponse:
     try:
-        logging.debug(f"Introspecting token: {data.token}")
+        logging.debug(f"Introspecting token: {token}")
         cache = common.cache.Cache(configuration.cache_address, port=configuration.cache_port)
         cache.connect()
-        user_id = cache.get(data.token, "id")
+        user_id = cache.get(token, "id")
 
         logging.debug(f"Token ID from cache: {user_id}")
 
@@ -125,8 +124,8 @@ async def introspect_token(
         return JSONResponse(status_code=500, content={"message": "Cache error.", "error": str(e)})
 
     try:
-        jwt.decode(data.token, configuration.hashing_key, algorithms=["HS256"])
-        logging.debug(f"Token {data.token} is valid for id {user_id}.")
+        jwt.decode(token, configuration.hashing_key, algorithms=["HS256"])
+        logging.debug(f"Token {token} is valid for id {user_id}.")
         return JSONResponse(status_code=200, content={"active": True, "id": user_id})
     except JWTError as e:
         logging.error(f"Token introspection failed: {e}")

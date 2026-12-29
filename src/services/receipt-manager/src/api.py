@@ -1,3 +1,4 @@
+import datetime
 import logging
 from datetime import datetime
 from typing import Annotated
@@ -40,14 +41,53 @@ async def root() -> JSONResponse:
     )
 
 
+@api.get("/receipt/count")
+async def get_receipt_count(
+    token: Annotated[str, Depends(common.authentication.oauth2_scheme)]
+) -> JSONResponse:
+    try:
+        user = common.authentication.validate_token(token, configuration.gatway_url)
+        count = await db.queries.get_receipt_count(user.id)
+        return JSONResponse(content={"status": "success", "count": count})
+    except common.authentication.UnauthenticatedError:
+        return JSONResponse(status_code=401, content={"error": "Unauthenticated"})
+
+
+@api.get("/receipts")
+async def get_receipts(
+    token: Annotated[str, Depends(common.authentication.oauth2_scheme)],
+    start: int | None = None,
+    amount: int | None = None,
+) -> JSONResponse:
+    try:
+        user = common.authentication.validate_token(token, configuration.gatway_url)
+        receipts = [
+            {
+                k: (v if not isinstance(v, datetime.datetime) else v.isoformat())
+                for k, v in receipt.model_dump().items()
+            }
+            for receipt in await db.queries.get_receipts(user.id, start, amount)
+        ]
+        logging.debug(f"Fetched receipts {str(receipts)} for used id {user.id}")
+
+        return JSONResponse(content={"status": "success", "receipts": receipts})
+    except common.authentication.UnauthenticatedError:
+        return JSONResponse(status_code=401, content={"error": "Unauthenticated"})
+
+
+@api.get("/receipt/{id}")
+async def get_receipt(
+    token: Annotated[str, Depends(common.authentication.oauth2_scheme)], id: int
+) -> JSONResponse: ...
+
+
 @api.post("/receipt")
 async def create_receipt(
-    tokenData: Annotated[rf.TokenHeader, Depends(rf.TokenHeader)],
+    token: Annotated[str, Depends(common.authentication.oauth2_scheme)],
     receiptData: Annotated[rf.ReceiptHeader, Depends(rf.ReceiptHeader)],
 ) -> JSONResponse:
     try:
-        user = common.authentication.validate_token(tokenData.token, configuration.gatway_url)
-        logging.debug(f"User {user.id} authenticated with token {tokenData.token}")
+        user = common.authentication.validate_token(token, configuration.gatway_url)
 
         if receiptData.name == "":
             raise Exception(f'Abbandoning creating receipt, name: "{receiptData.name}"')
