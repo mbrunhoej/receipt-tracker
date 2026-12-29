@@ -20,14 +20,14 @@ Development stopped in 2025 and is being resumed with AI assistance.
 
 ## Architecture
 
-FastAPI microservices (Python), a Vue 3 + Vite frontend, Postgres, MinIO and Valkey. `README.md` has the full port, environment variable and endpoint tables. Each component has a skill in `.claude/skills/` saying what it does and why; update it when that changes.
+FastAPI microservices (Python), a Vue 3 + Vite frontend, Postgres, RustFS and Valkey. `README.md` has the full port, environment variable and endpoint tables. Each component has a skill in `.claude/skills/` saying what it does and why; update it when that changes.
 
 | Path | Role |
 |---|---|
 | `src/services/authorization-server` | Login; issues and introspects tokens (JWT, cached in Valkey) |
 | `src/services/user-manager` | User accounts |
 | `src/services/receipt-manager` | Receipt metadata; the core domain |
-| `src/services/file-vault` | File bytes in MinIO, file metadata in Postgres |
+| `src/services/file-vault` | File bytes in RustFS, file metadata in Postgres |
 | `src/services/gateway` | Routes `/{service}/...` between services |
 | `src/services/landing-page` | The whole web UI, despite the name |
 | `src/common` | Shared package: auth, cache, database engine |
@@ -42,14 +42,26 @@ FastAPI microservices (Python), a Vue 3 + Vite frontend, Postgres, MinIO and Val
 
 ```bash
 make install             # Python dependencies, plus src/common as editable
-make ensure-environment  # start Postgres, MinIO and Valkey in Docker
+make ensure-environment  # start Postgres, RustFS and Valkey in Docker
 make run-solution        # start everything in the background; UI on http://localhost:8080
 make run-receipt-manager # one service (same pattern for the others)
-make cleanup             # DELETES the containers and all local data in them
+make cleanup             # stops the Python services and DELETES the containers and all local data in them
 pre-commit run --all-files
 ```
 
-Logs go to `logs/<service>.log`. `make cleanup` does not stop the Python services.
+Logs go to `logs/<service>.log`. `make run-solution` restarts whatever is already running and keeps the data; `make close-services` stops only the Python services.
+
+## Change workflow
+
+Follow this for every prompt that changes code or configuration. It is a standing request from the user to use these subagents. Skip it for questions, and for edits that only touch documentation or comments. Subagents do not run this workflow themselves.
+
+1. The main agent makes the change. If it changes behaviour that can be tested, start `test-case-designer` in the background first, with the user's request.
+2. When the change is finished, run `deployment-engineer` and, if there are test cases, `test-writer` in parallel. Tell each what was asked and which files changed, and give `test-writer` the cases.
+3. When those are done, run `security-reviewer` on everything that changed, including deployment files. In parallel, send the cases and the test files to `test-case-designer` to verify coverage.
+4. If any verdict is `CHANGES NEEDED`, fix the problems, then rerun every agent whose verdict the fix could affect.
+5. The task is complete when every agent that applied returns `VERDICT: PASS` on the final code. After three rounds without that, stop and tell the user what is unresolved. Never report it as complete.
+
+End with one line per agent: its verdict, or why it was skipped.
 
 ## Conventions
 
@@ -65,14 +77,9 @@ Security:
 - `GET /user/{username}` is unauthenticated, returns the password hash, and is reachable through nginx.
 - The JWT payload contains the password hash, and tokens are written to the logs.
 - file-vault has no authentication and trusts the `owner_id` it is given.
-- Introspection checks `if not id` (the builtin) instead of `user_id`, and the JWT has no `exp`, so expired tokens still count as active.
 
 Functional:
-- receipt-manager does not start with sqlmodel 0.0.58: the `name` field in `db/tables/receipts.py` passes `type_`, which SQLModel rejects (tested). Dependencies are not pinned.
-- Creating a receipt always fails (tested with the problem above bypassed). Dates give a 400, because `import datetime` in `api.py` shadows `from datetime import datetime`. Blank dates give a 422, because the form fields have no defaults.
-- An invalid token gives a 500 instead of a 401, because `validate_token` raises a plain `Exception` (tested).
-- `Root.vue` sends the token in the body but introspection expects a Bearer header, so `/` always redirects to login.
-- `ReceiptList.vue` pagination does not work, and its date and document-count columns do not match the API's fields.
+- Python dependencies other than `sqlmodel` are not pinned, so a new release can break a service.
 - The gateway decodes request bodies as UTF-8, which breaks binary uploads.
 - Local nginx has no file-vault route.
 - CI builds images only on `main`, but the default branch is `initial`. The workflows also reference `Dockerfile` while the files are named `dockerfile`.

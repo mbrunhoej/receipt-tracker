@@ -32,15 +32,16 @@ def validate_token(token: str, gateway_url: str) -> User:
         },
     )
 
+    if response.status_code == 401:
+        logging.info("Token was rejected by the authorization server")
+        raise UnauthenticatedError("Invalid or expired token")
+
     token_data = response.json()
     if response.status_code != 200:
         logging.debug(
             f"Failed to introspect token for user {token_data.get('user', 'unknown')}: {response.status_code} - {response.text}"
         )
-        raise Exception(f"Invalid token for user: {token_data.get('user', 'unknown')}")
-    if not token_data.get("active"):
-        logging.error(f"Token for user {token_data.get('user', 'unknown')} is not active")
-        raise Exception("Token is not active")
+        raise Exception(f"Token introspection failed with status {response.status_code}")
 
     logging.debug(f"Token for user {token_data.get('user', 'unknown')} is valid")
     logging.debug(f"Token data: {token_data}")

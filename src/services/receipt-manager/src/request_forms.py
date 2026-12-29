@@ -15,19 +15,19 @@ class ReceiptHeader:
         rightOfComplaintExpiration: Annotated[
             str | None,
             Form(),
-        ],
+        ] = None,
         warrantyExpiration: Annotated[
             str | None,
             Form(),
-        ],
+        ] = None,
         purchaseDate: Annotated[
             str | None,
             Form(),
-        ],
+        ] = None,
         boughtAt: Annotated[
             str | None,
             Form(),
-        ],
+        ] = None,
     ):
         self.name = name
         self.rightOfComplaintExpiration = rightOfComplaintExpiration

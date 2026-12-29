@@ -6,7 +6,7 @@ Receipt Tracker is a multi-service platform for storing purchase receipts, attac
 - User registration and credential management with hashed passwords.
 - OAuth2 password grant login that issues short-lived JWT access tokens.
 - Authenticated CRUD endpoints for managing receipt metadata.
-- File vault backed by MinIO object storage for uploading and downloading attachments.
+- File vault backed by RustFS object storage for uploading and downloading attachments.
 - API gateway for routing requests by service and an NGINX reverse proxy for browser access.
 - Helm chart for Kubernetes deployments and a devcontainer for reproducible local setup.
 
@@ -25,10 +25,10 @@ API Gateway (src/services/gateway)
  │     └── Postgres schema: users
  ├── Receipt Manager (src/services/receipt-manager)
  │     └── Postgres schema: receipts
- │     └── MinIO via File Vault for attachments
+ │     └── RustFS via File Vault for attachments
  └── File Vault (src/services/file-vault)
        └── Postgres schema: files
-       └── MinIO bucket: receipt-tracker
+       └── RustFS bucket: receipt-tracker
 
 Shared helpers live in src/common (auth middleware, DB engine factory, cache client, request forms).
 ```
@@ -38,17 +38,17 @@ Shared helpers live in src/common (auth middleware, DB engine factory, cache cli
 |---------|--------------|------------------|------------------|
 | `gateway` | 8000 | Routes `/{service}/…` requests to configured upstreams, strips prefixes. | FastAPI, httpx, `deploy/local/gateway/services.yaml` |
 | `authorization-server` | 8001 | Validates credentials via user-manager, issues JWTs, introspects tokens. | FastAPI, Redis/Valkey, `python-jose`, bcrypt |
-| `file-vault` | 8002 | Stores file metadata and binary payloads in Postgres + MinIO. | FastAPI, SQLModel, MinIO |
+| `file-vault` | 8002 | Stores file metadata and binary payloads in Postgres + RustFS. | FastAPI, SQLModel, RustFS (S3) |
 | `receipt-manager` | 8003 | CRUD for receipt metadata; authorizes via gateway->authorization-server. | FastAPI, SQLModel, Postgres |
 | `user-manager` | 8004 | Registers users, returns hashed credentials for authentication flow. | FastAPI, SQLModel, bcrypt |
 | `landing-page` | 8180 (local container) | Vue single-page app for sign-in, registration, and receipt UI. | Vite, Vue 3, browser Fetch API |
 | `nginx` reverse proxy | 8080 | Public entrypoint that rewrites `/api/*` to services and serves landing page. | Docker, NGINX config |
 
-Supporting services started via `make ensure-environment`: Postgres 15, MinIO, Valkey.
+Supporting services started via `make ensure-environment`: Postgres 15, RustFS, Valkey.
 
 ## Data & Infrastructure
 - **Postgres**: Each business service owns a schema (`file_vault`, `user_manager`, `receipt_manager`). Tables are created on startup via SQLModel metadata (`ensure_tables.py`).
-- **MinIO**: Object storage for uploaded documents. Bucket `receipt-tracker` is created automatically.
+- **RustFS**: S3-compatible object storage for uploaded documents, accessed with the `minio` Python client (hence the `MINIO_*` variables). Bucket `receipt-tracker` is created automatically.
 - **Valkey (Redis API)**: Caches issued access tokens with expiry for introspection checks.
 - **Common package (`src/common`)**: Exposes `common.database.create_engine`, `common.cache.Cache`, and `common.authentication` (OAuth2 dependency + token introspection helper).
 - **Logging**: Services log to STDOUT; `make run-solution` pipes output to `logs/*.log`.
@@ -57,7 +57,7 @@ Supporting services started via `make ensure-environment`: Postgres 15, MinIO, V
 
 ### Prerequisites
 - Python 3.11 (for running services natively).
-- Docker daemon (used for Postgres, MinIO, Valkey, landing page, reverse proxy).
+- Docker daemon (used for Postgres, RustFS, Valkey, landing page, reverse proxy).
 - Node.js 18+ (only if developing the landing page outside Docker).
 
 ### Install Tooling
@@ -69,7 +69,7 @@ pre-commit install    # optional but recommended (configured in .pre-commit-conf
 ### Start Supporting Services
 ```bash
 make ensure-environment
-# Starts: Postgres (receipt-tracker-database), MinIO (receipt-tracker-minio), Valkey (receipt-tracker-valkey)
+# Starts: Postgres (receipt-tracker-database), RustFS (receipt-tracker-rustfs), Valkey (receipt-tracker-valkey)
 ```
 
 ### Run the Full Stack Locally
@@ -127,10 +127,10 @@ The gateway expects a services manifest; by default `make run-gateway` sets `SER
 | `DATABASE_PORT` | `5432` | Postgres port. |
 | `DATABASE_USERNAME` | `"postgres"` | Credentials. |
 | `DATABASE_PASSWORD` | `"postgres"` | Credentials. |
-| `MINIO_ACCESS_KEY` | `"minioadmin"` | MinIO access key. |
-| `MINIO_SECRET_KEY` | `"minioadmin"` | MinIO secret. |
+| `MINIO_ACCESS_KEY` | `"minioadmin"` | Object storage access key. |
+| `MINIO_SECRET_KEY` | `"minioadmin"` | Object storage secret. |
 | `MINIO_BUCKET_NAME` | `"receipt-tracker"` | Bucket for objects. |
-| `MINIO_ADDRESS` | `"host.docker.internal:9000"` | MinIO endpoint. |
+| `MINIO_ADDRESS` | `"host.docker.internal:9000"` | Object storage (S3) endpoint. |
 | `MINIO_SECURE` | `"false"` | Toggle HTTPS. |
 | `CACHE_ADDRESS` | `None` | Reserved for optional caching. |
 | `GATEWAY_URL` | `"http://host.docker.internal:8000"` | For future token validation. |
@@ -210,7 +210,7 @@ The gateway forwards requests of the form `/{service}/…` to the host/port list
   helm dependency update deploy/helm
   helm install receipt-tracker deploy/helm --namespace receipt-tracker --create-namespace
   ```
-  Override defaults in `values.yaml` to point at managed Postgres/MinIO instances and supply secure secrets (`authorization_server.hashingKey` etc.).
+  Override defaults in `values.yaml` to point at managed Postgres/S3-compatible storage instances and supply secure secrets (`authorization_server.hashingKey` etc.).
 
 ## Coding Standards & Tooling
 - Formatting: `black` (line length 100) and `isort` (`black` profile) configured globally.

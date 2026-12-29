@@ -2,11 +2,11 @@
   <div class="min-h-screen flex items-center justify-center bg-gray-100">
 
     <div>
-      <AddReceipt />
+      <AddReceipt @created="listVersion++" />
     </div>
 
     <div>
-      <ReceiptList />
+      <ReceiptList :key="listVersion" />
     </div>
 
     <div>
@@ -29,6 +29,11 @@ export default defineComponent({
     AddReceipt,
     ReceiptList,
     SignOut,
+  },
+
+  data() {
+    // Changing the key reloads the list after a receipt is added.
+    return { listVersion: 0 };
   },
 
 });

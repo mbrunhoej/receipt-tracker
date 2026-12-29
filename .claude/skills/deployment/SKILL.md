@@ -11,13 +11,14 @@ description: How Receipt Tracker is run locally and on Kubernetes, and why. Use 
 
 ## Local
 
-- Docker runs Postgres, MinIO, Valkey, the landing page and nginx. The Python services run directly on the machine and are reached through `host.docker.internal`.
+- Docker runs Postgres, RustFS, Valkey, the landing page and nginx. The Python services run directly on the machine and reach each other on `localhost` through the gateway (`GATEWAY_URL` is set in the Makefile).
+- nginx reaches the Python services as `python-services`. The Makefile maps that name to the dev container's address, or to the Docker host when run outside it. `host.docker.internal` does not reach processes inside the dev container.
 - nginx on port 8080 is the entry point. It strips `/api/<service>` and forwards to that service's port.
 
 ## Kubernetes
 
 - The ingress does the job nginx does locally. Containers are expected to listen on 8080, behind services on port 80.
-- Postgres and Valkey come from Bitnami subcharts. MinIO is not included and must be supplied.
+- Postgres and Valkey come from Bitnami subcharts. Object storage is not included; any S3-compatible server must be supplied.
 - Images come from `ghcr.io/matlerbru`. The chart is published on pushes to `initial` that touch `deploy/helm`; raise `version` in `Chart.yaml` when changing it.
 
 ## Rules

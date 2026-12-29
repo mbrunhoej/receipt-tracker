@@ -1,6 +1,5 @@
-import datetime
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated
 
 import configuration
@@ -31,6 +30,11 @@ api.add_middleware(
 )
 
 
+def _parse_date(value: str) -> datetime:
+    """Read a form date as midnight UTC, because the columns store timezones."""
+    return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
+
+
 @api.get("/")
 async def root() -> JSONResponse:
     return JSONResponse(
@@ -43,7 +47,7 @@ async def root() -> JSONResponse:
 
 @api.get("/receipt/count")
 async def get_receipt_count(
-    token: Annotated[str, Depends(common.authentication.oauth2_scheme)]
+    token: Annotated[str, Depends(common.authentication.oauth2_scheme)],
 ) -> JSONResponse:
     try:
         user = common.authentication.validate_token(token, configuration.gatway_url)
@@ -63,7 +67,7 @@ async def get_receipts(
         user = common.authentication.validate_token(token, configuration.gatway_url)
         receipts = [
             {
-                k: (v if not isinstance(v, datetime.datetime) else v.isoformat())
+                k: (v if not isinstance(v, datetime) else v.isoformat())
                 for k, v in receipt.model_dump().items()
             }
             for receipt in await db.queries.get_receipts(user.id, start, amount)
@@ -94,17 +98,15 @@ async def create_receipt(
 
         rightOfComplaintExpiration = None
         if receiptData.rightOfComplaintExpiration:
-            rightOfComplaintExpiration = datetime.fromisoformat(
-                receiptData.rightOfComplaintExpiration
-            )
+            rightOfComplaintExpiration = _parse_date(receiptData.rightOfComplaintExpiration)
 
         warrantyExpiration = None
         if receiptData.warrantyExpiration:
-            warrantyExpiration = datetime.fromisoformat(receiptData.warrantyExpiration)
+            warrantyExpiration = _parse_date(receiptData.warrantyExpiration)
 
         purchaseDate = None
         if receiptData.purchaseDate:
-            purchaseDate = datetime.fromisoformat(receiptData.purchaseDate)
+            purchaseDate = _parse_date(receiptData.purchaseDate)
 
         boughtAt = None
         if receiptData.boughtAt:

@@ -3,7 +3,7 @@ uvicorn
 sqlalchemy
 asyncpg
 python-multipart
-sqlmodel
+sqlmodel==0.0.58
 greenlet
 pytest
 requests

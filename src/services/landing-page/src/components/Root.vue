@@ -35,8 +35,7 @@ async function introspectToken(token: string): Promise<string | null> {
   try {
     const response = await fetch(`api/authorization-server/introspect`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ token }),
+      headers: { 'Authorization': `Bearer ${token}` },
       credentials: 'include'
     });
 

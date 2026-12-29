@@ -1,5 +1,5 @@
 
-authorization-server: host.docker.internal:8001
-file-vault: host.docker.internal:8002
-user-manager: host.docker.internal:8004
-receipt-manager: host.docker.internal:8003
+authorization-server: localhost:8001
+file-vault: localhost:8002
+user-manager: localhost:8004
+receipt-manager: localhost:8003

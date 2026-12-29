@@ -77,10 +77,13 @@
 <script lang="ts">
 import { defineComponent } from 'vue';
 import { ref } from 'vue'
+import { useRouter } from 'vue-router';
 
 export default defineComponent({
   name: 'AddReceipt',
-  setup() {
+  emits: ['created'],
+  setup(_, { emit }) {
+    const router = useRouter();
 
     const showForm = ref(false)
     const newReceiptName = ref('')
@@ -106,6 +109,11 @@ export default defineComponent({
     }
 
     async function SubmitReceipt(): Promise<void> {
+      if (!newReceiptName.value.trim()) {
+        alert('Enter a receipt name.');
+        return;
+      }
+
       const response = await fetch(`api/receipt-manager/receipt`, {
         method: 'POST',
         headers: { 
@@ -122,12 +130,16 @@ export default defineComponent({
       });
 
       if (response.status === 401) {
-        // SignOut()
+        router.push('/login');
         return;
       }
 
-      if (!response.ok) throw new Error('Failed to create receipt');
+      if (!response.ok) {
+        alert('The receipt could not be saved.');
+        return;
+      }
       ResetForm()
+      emit('created')
     }
 
     function CancelForm(): void {

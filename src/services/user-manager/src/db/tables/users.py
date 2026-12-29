@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import event
@@ -11,11 +11,11 @@ class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str = Field(index=True, unique=True)
     password_hash: str = Field()
-    created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now())
-    updated_at: Optional[datetime] = Field(default_factory=lambda: datetime.now())
+    created_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: Optional[datetime] = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 @event.listens_for(User, "before_update")
 def receive_before_update(mapper, connection, target):
-    target.updated_at = datetime.now()
+    target.updated_at = datetime.now(timezone.utc)
     logging.debug(f"Updated timestamp for {User.username} set to {target.updated_at}")

@@ -113,8 +113,8 @@ async def introspect_token(
 
         logging.debug(f"Token ID from cache: {user_id}")
 
-        if not id:
-            logging.info(f"Token {data.token} not found in cache.")
+        if not user_id:
+            logging.info("Token not found in cache.")
             return JSONResponse(
                 status_code=401, content={"active": False, "message": "Token not found."}
             )

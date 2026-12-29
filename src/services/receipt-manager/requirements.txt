@@ -4,7 +4,7 @@ sqlalchemy
 asyncpg
 python-multipart
 minio
-sqlmodel
+sqlmodel==0.0.58
 greenlet
 pytest
 requests
