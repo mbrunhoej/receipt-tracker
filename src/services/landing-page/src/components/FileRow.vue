@@ -3,6 +3,7 @@ import { computed, nextTick, useTemplateRef } from 'vue'
 
 import { maxFileNameLength } from '../api'
 import { splitName } from '../fileNames'
+import { t } from '../i18n'
 import TextField from './TextField.vue'
 
 const props = defineProps<{
@@ -34,7 +35,7 @@ async function toggleRename(): Promise<void> {
   <li ref="row" class="flex flex-wrap items-center justify-between gap-x-3">
     <span class="min-w-0 flex-1 text-sm wrap-anywhere">
       <span :class="{ 'text-muted line-through': removed }">{{ file.name }}</span>
-      <span v-if="removed" class="block text-danger">Will be deleted when you save</span>
+      <span v-if="removed" class="block text-danger">{{ t.files.willBeDeleted }}</span>
     </span>
     <button
       v-if="!removed"
@@ -43,7 +44,7 @@ async function toggleRename(): Promise<void> {
       :disabled="disabled"
       @click="toggleRename"
     >
-      {{ newName === undefined ? 'Rename' : 'Keep name' }}
+      {{ newName === undefined ? t.files.rename : t.files.keepName }}
       <span class="sr-only">{{ file.name }}</span>
     </button>
     <!-- The button that removes the file. -->
@@ -51,12 +52,12 @@ async function toggleRename(): Promise<void> {
     <div v-if="newName !== undefined && !removed" class="mt-1 mb-2 w-full">
       <TextField
         v-model="newName"
-        label="New name"
+        :label="t.files.newName"
         :name="`file-${file.id}`"
         :maxlength="maxFileNameLength - extension.length"
         autocomplete="off"
         :disabled="disabled"
-        :hint="extension && `“${extension}” is added to the name.`"
+        :hint="extension && t.files.extensionAdded(extension)"
         :error="error"
       />
     </div>

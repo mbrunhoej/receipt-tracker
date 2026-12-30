@@ -16,7 +16,7 @@ const state = computed(() => deadline(props.expiry, props.purchase, props.now))
 <template>
   <div class="min-w-0">
     <dt class="text-sm text-muted">{{ label }}</dt>
-    <dd v-if="state.status === 'none'" class="mt-0.5 text-sm text-muted">Not set</dd>
+    <dd v-if="state.status === 'none'" class="mt-0.5 text-sm text-muted">{{ state.text }}</dd>
     <dd v-else>
       <span
         class="mt-0.5 inline-block font-semibold"

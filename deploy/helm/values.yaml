@@ -185,6 +185,17 @@ metrics:
     # Labels your Prometheus selects ServiceMonitors by, such as release: kube-prometheus-stack.
     labels: {}
 
+  # Creates a ConfigMap for each Grafana dashboard in dashboards/. The sidecar of the Grafana chart,
+  # which kube-prometheus-stack turns on, finds them by their label. Without it they do nothing. The
+  # sidecar must search the namespace of this release (sidecar.dashboards.searchNamespace).
+  dashboards:
+    enabled: true
+    # The label and value your sidecar looks for (sidecar.dashboards.label and labelValue).
+    labels:
+      grafana_dashboard: "1"
+    # For example grafana_folder: Receipt Tracker, if your sidecar has folderAnnotation set to that.
+    annotations: {}
+
 gateway:
   replicas: 1
   image:

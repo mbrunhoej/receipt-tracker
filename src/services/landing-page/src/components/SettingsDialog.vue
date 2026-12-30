@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { reactive, ref, useTemplateRef } from 'vue'
 
-import { ApiError, saveSettings, type Settings } from '../api'
+import { ApiError, errorText, saveSettings, type Settings } from '../api'
+import { t, type Text } from '../i18n'
 import MessageBox from './MessageBox.vue'
 import TextField from './TextField.vue'
 
@@ -13,7 +14,7 @@ const maxMonths = 1200
 
 const dialog = useTemplateRef('dialog')
 const months = reactive({ rightOfComplaintMonths: '', warrantyMonths: '' })
-const errors = ref<Partial<Record<keyof Settings | 'form', string>>>({})
+const errors = ref<Partial<Record<keyof Settings | 'form', Text>>>({})
 const busy = ref(false)
 
 function open(): void {
@@ -29,7 +30,7 @@ async function submit(event: Event): Promise<void> {
   for (const field of ['rightOfComplaintMonths', 'warrantyMonths'] as const) {
     const text = months[field].trim()
     if (!/^\d+$/.test(text) || Number(text) > maxMonths) {
-      errors.value[field] = `Enter a whole number from 0 to ${maxMonths}.`
+      errors.value[field] = (t) => t.settings.invalidMonths(maxMonths)
     }
   }
   const [firstInvalid] = Object.keys(errors.value)
@@ -48,7 +49,7 @@ async function submit(event: Event): Promise<void> {
     emit('saved', saved)
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 401) emit('unauthenticated')
-    else errors.value.form = (cause as Error).message
+    else errors.value.form = errorText(cause)
   } finally {
     busy.value = false
   }
@@ -71,41 +72,38 @@ defineExpose({ open })
   >
     <form class="grid gap-5 p-5 sm:p-7" novalidate @submit.prevent="submit">
       <div>
-        <h2 id="settings-heading" class="text-xl font-bold tracking-tight">Settings</h2>
-        <p class="mt-1.5 text-muted">
-          New receipts get these deadlines, counted from the purchase date. You can still change
-          them on each receipt, and receipts you have already saved stay as they are.
-        </p>
+        <h2 id="settings-heading" class="text-xl font-bold tracking-tight">{{ t.settings.heading }}</h2>
+        <p class="mt-1.5 text-muted">{{ t.settings.intro }}</p>
       </div>
-      <MessageBox v-if="errors.form" tone="error">{{ errors.form }}</MessageBox>
+      <MessageBox v-if="errors.form" tone="error">{{ errors.form(t) }}</MessageBox>
       <div class="grid gap-5 sm:grid-cols-2">
         <TextField
           v-model="months.rightOfComplaintMonths"
-          label="Right of complaint (months)"
+          :label="t.settings.rightOfComplaintMonths"
           name="rightOfComplaintMonths"
           inputmode="numeric"
           maxlength="4"
           autocomplete="off"
-          hint="Enter 0 to leave the date blank."
-          :error="errors.rightOfComplaintMonths"
+          :hint="t.settings.zeroHint"
+          :error="errors.rightOfComplaintMonths?.(t)"
         />
         <TextField
           v-model="months.warrantyMonths"
-          label="Warranty (months)"
+          :label="t.settings.warrantyMonths"
           name="warrantyMonths"
           inputmode="numeric"
           maxlength="4"
           autocomplete="off"
-          hint="Enter 0 to leave the date blank."
-          :error="errors.warrantyMonths"
+          :hint="t.settings.zeroHint"
+          :error="errors.warrantyMonths?.(t)"
         />
       </div>
       <div class="flex justify-end gap-2">
         <button type="button" class="button-quiet" :disabled="busy" @click="dialog?.close()">
-          Cancel
+          {{ t.common.cancel }}
         </button>
         <button class="button-primary" :disabled="busy">
-          {{ busy ? 'Saving…' : 'Save settings' }}
+          {{ busy ? t.common.saving : t.settings.save }}
         </button>
       </div>
     </form>

@@ -29,6 +29,11 @@ description: How Receipt Tracker is run locally and on Kubernetes, and why. Use 
   - Postgres, Valkey and RustFS each have an exporter in their pod, in a container named `metrics`. Postgres has `postgres-exporter`, only while the ServiceMonitors are on. Valkey has the exporter of its own chart (`valkey.metrics.enabled`).
   - RustFS has no endpoint to scrape; it only sends OTLP. An OpenTelemetry Collector in its pod (`rustfs.extraContainers`) receives that on localhost and serves it to Prometheus. It is a sidecar because `values.yaml` cannot contain the release name, which the address of a separate collector would need.
   - A subchart's values cannot depend on ours, so the exporters of Valkey and RustFS keep running when the ServiceMonitors are off. Turning such an exporter off (`valkey.metrics.enabled`, `rustfs.config.rustfs.obs_endpoint.enabled`) also removes its ServiceMonitor.
+  - `metrics.dashboards.enabled` adds a ConfigMap for each Grafana dashboard in `deploy/helm/dashboards`, on by default at the user's request. The Grafana sidecar loads them by their label.
+    - The files are plain JSON, not templates, because Grafana uses `{{ }}` itself. To change one, edit it in Grafana and save its JSON model over the file, with its `uid` kept and `id` set to null.
+    - Queries select by `namespace` and by `job`, which is `<release>-<component>`. Rename or add a component and the lists in the dashboards must follow. Valkey and RustFS have a variable of their own, because the subcharts' names can be overridden.
+    - RustFS has its own dashboard, so that it can be left out when an external S3 service is used.
+    - Counts read from a database are the same in every replica: combine them with `max`, not `sum`.
   - The Valkey chart's own metrics Service and ServiceMonitor stay off: ours follow the one switch, its interval and its labels.
 - One HTTPRoute (Gateway API) does the job nginx does locally. It attaches to the Gateway in `route.parentRefs`, by default `lan` in `envoy-gateway-system`, which the ansible repo creates along with its TLS certificate. Do not go back to an Ingress: the user is removing ingress-nginx from the cluster.
 - Unlike the local nginx, the route sets no body size limit, because the Gateway API has none. The services' own limits are the only ones, so a new endpoint that reads a body must set one.
@@ -56,6 +61,6 @@ description: How Receipt Tracker is run locally and on Kubernetes, and why. Use 
 
 ## Rules
 
-- A new service needs changes in: the Makefile, the local `services.yaml`, the nginx config, the Helm templates and values (`metrics.yaml` lists the components), and a workflow (triggered by `src/common/**` too, if it uses it).
+- A new service needs changes in: the Makefile, the local `services.yaml`, the nginx config, the Helm templates and values (`metrics.yaml` and the queries in `dashboards/` list the components), and a workflow (triggered by `src/common/**` too, if it uses it).
 - Treat the chart as unfinished. Read "Known problems" in `CLAUDE.md` before trying to install it.
 - Default credentials such as `postgres` and `minioadmin` are for local use only.

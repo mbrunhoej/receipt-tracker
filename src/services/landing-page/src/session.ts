@@ -1,14 +1,16 @@
 import { ref } from 'vue'
 
+import { readCookie, writeCookie } from './cookies'
+import type { Text } from './i18n'
+
 const cookieName = 'token'
 
 // Shown once on the sign-in page, for example after registering.
-export const signInNotice = ref('')
+export const signInNotice = ref<Text | null>(null)
 export const signInUsername = ref('')
 
 export function getToken(): string {
-  const cookie = document.cookie.split('; ').find((entry) => entry.startsWith(`${cookieName}=`))
-  return cookie?.slice(cookieName.length + 1) ?? ''
+  return readCookie(cookieName)
 }
 
 export function hasToken(): boolean {
@@ -16,14 +18,9 @@ export function hasToken(): boolean {
 }
 
 export function saveToken(token: string): void {
-  document.cookie = `${cookieName}=${token}; ${cookieAttributes()}`
+  writeCookie(cookieName, token)
 }
 
 export function clearToken(): void {
-  document.cookie = `${cookieName}=; max-age=0; ${cookieAttributes()}`
-}
-
-function cookieAttributes(): string {
-  const secure = location.protocol === 'https:' ? '; secure' : ''
-  return `path=/; samesite=strict${secure}`
+  writeCookie(cookieName, '', 0)
 }

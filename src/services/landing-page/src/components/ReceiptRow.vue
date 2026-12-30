@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Receipt } from '../api'
 import { dateOnly, formatDate } from '../deadlines'
+import { t } from '../i18n'
 import DeadlineCell from './DeadlineCell.vue'
 import ReceiptFiles from './ReceiptFiles.vue'
 
@@ -16,30 +17,30 @@ defineEmits<{ edit: []; unauthenticated: [] }>()
       <div class="flex items-start justify-between gap-3">
         <h2 class="min-w-0 text-lg leading-snug font-semibold wrap-anywhere">{{ receipt.name }}</h2>
         <button type="button" class="button-quiet -mt-2 text-sm" @click="$emit('edit')">
-          Edit
+          {{ t.receipt.edit }}
           <span class="sr-only">{{ receipt.name }}</span>
         </button>
       </div>
-      <p class="mt-0.5 wrap-anywhere text-muted">{{ receipt.shop || 'No shop given' }}</p>
+      <p class="mt-0.5 wrap-anywhere text-muted">{{ receipt.shop || t.receipt.noShop }}</p>
       <p class="mt-1 text-sm text-muted">
         <template v-if="receipt.purchaseDate">
-          Bought
+          {{ t.receipt.bought }}
           <span class="font-mono text-[0.8125rem]">
             {{ formatDate(dateOnly(receipt.purchaseDate)) }}
           </span>
         </template>
-        <template v-else>No purchase date</template>
+        <template v-else>{{ t.receipt.noPurchaseDate }}</template>
       </p>
     </div>
     <dl class="grid grid-cols-2 gap-4">
       <DeadlineCell
-        label="Right of complaint"
+        :label="t.common.rightOfComplaint"
         :expiry="receipt.rightOfComplaintExpiration"
         :purchase="receipt.purchaseDate"
         :now="now"
       />
       <DeadlineCell
-        label="Warranty"
+        :label="t.common.warranty"
         :expiry="receipt.warrantyExpiration"
         :purchase="receipt.purchaseDate"
         :now="now"

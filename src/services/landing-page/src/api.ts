@@ -1,3 +1,5 @@
+import type { Messages, Text } from './i18n'
+import { en } from './i18n/en'
 import { getToken } from './session'
 
 /** A file attached to a receipt. The id is the one file-vault knows it by. */
@@ -48,14 +50,21 @@ const maxFileBytes = 50 * 1024 * 1024 - 4096
 /** The longest file name the services accept when renaming. */
 export const maxFileNameLength = 255
 
-/** An error whose message can be shown to the user. */
+/** A failed request, with a text that can be shown to the user. */
 export class ApiError extends Error {
+  readonly text: Text
   readonly status: number
 
-  constructor(message: string, status = 0) {
-    super(message)
+  constructor(text: Text, status = 0) {
+    super(text(en))
+    this.text = text
     this.status = status
   }
+}
+
+/** What to tell the user about anything that was thrown. */
+export function errorText(cause: unknown): Text {
+  return cause instanceof ApiError ? cause.text : (t) => t.errors.unknown
 }
 
 export async function signIn(username: string, password: string): Promise<string> {
@@ -64,7 +73,7 @@ export async function signIn(username: string, password: string): Promise<string
     return data.access_token
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      throw new ApiError('That username and password do not match.', 401)
+      throw new ApiError((t) => t.login.wrongCredentials, 401)
     }
     throw error
   }
@@ -138,20 +147,21 @@ export async function removeFile(receiptId: number, fileId: number): Promise<voi
   }
 }
 
-/** Says why a file cannot be uploaded, or returns ''. file-vault also checks the content. */
-export function fileProblem(file: File): string {
-  if (file.size === 0) return 'The file is empty.'
-  return file.size > maxFileBytes ? 'The file is larger than 50 MB.' : ''
+/** Says why a file cannot be uploaded, or returns null. file-vault also checks the content. */
+export function fileProblem(file: File): Text | null {
+  if (file.size === 0) return (t) => t.files.empty
+  return file.size > maxFileBytes ? (t) => t.files.tooLarge : null
 }
 
 export async function downloadFile(file: ReceiptFile): Promise<Blob> {
   const response = await send(`/api/file-vault/file?id=${file.id}`, { headers: authorization() })
+  if (response.status === 404) throw new ApiError((t) => t.errors.fileNotFound, 404)
   if (!response.ok) throw await failure(response)
   try {
     // file-vault sends every file as unknown bytes. The type it found is in the receipt.
     return new Blob([await response.arrayBuffer()], { type: file.type })
   } catch {
-    throw new ApiError('The download was interrupted. Try again.')
+    throw new ApiError((t) => t.errors.downloadInterrupted)
   }
 }
 
@@ -167,7 +177,7 @@ async function request(url: string, options: RequestInit): Promise<any> {
   const response = await send(url, options)
   if (!response.ok) throw await failure(response)
   const body = await response.json().catch(() => null)
-  if (body === null) throw new ApiError('The server sent an unexpected answer. Try again.')
+  if (body === null) throw new ApiError((t) => t.errors.unexpectedAnswer)
   return body
 }
 
@@ -175,18 +185,23 @@ async function send(url: string, options: RequestInit): Promise<Response> {
   try {
     return await fetch(url, options)
   } catch {
-    throw new ApiError('Could not reach the server. Check your connection and try again.')
+    throw new ApiError((t) => t.errors.unreachable)
   }
 }
 
 async function failure(response: Response): Promise<ApiError> {
   const body = await response.json().catch(() => null)
-  return new ApiError(errorMessage(response.status, body), response.status)
+  return new ApiError(failureText(response.status, body), response.status)
 }
 
-function errorMessage(status: number, body: any): string {
+function failureText(status: number, body: any): Text {
   // The services explain a rejected value in "error" or "message". Some put the status in front.
   const reason = body?.error ?? body?.message
-  if (status < 500 && typeof reason === 'string') return reason.replace(/^\d{3}: /, '')
-  return 'Something went wrong on the server. Try again in a moment.'
+  if (status >= 500 || typeof reason !== 'string') return (t) => t.errors.server
+  const known = reason.replace(/^\d{3}: /, '')
+  return (t) => (isKnownReason(known) ? t.serverReasons[known] : t.errors.rejected(known))
+}
+
+function isKnownReason(reason: string): reason is keyof Messages['serverReasons'] {
+  return Object.hasOwn(en.serverReasons, reason)
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { t } from '../i18n'
 import TextField from './TextField.vue'
 
 const props = defineProps<{ label: string; name: string; purchase: string; error?: string }>()
@@ -8,7 +9,7 @@ const value = defineModel<string>({ required: true })
 
 const hint = computed(() =>
   value.value && props.purchase && value.value < props.purchase
-    ? 'This is before the purchase date.'
+    ? t.value.receiptForm.beforePurchase
     : undefined,
 )
 </script>

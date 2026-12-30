@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
 
+import { t } from '../i18n'
+
 // Other attributes, such as maxlength and autocomplete, go to the input.
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{ label: string; type?: string; hint?: string; error?: string }>()
@@ -29,10 +31,10 @@ const inputType = computed(() => (revealed.value ? 'text' : (props.type ?? 'text
         v-if="type === 'password'"
         type="button"
         class="absolute inset-y-0 right-0 rounded-lg px-3 text-sm font-semibold text-accent"
-        :aria-label="revealed ? 'Hide password' : 'Show password'"
+        :aria-label="revealed ? t.passwordField.hideLabel : t.passwordField.showLabel"
         @click="revealed = !revealed"
       >
-        {{ revealed ? 'Hide' : 'Show' }}
+        {{ revealed ? t.passwordField.hide : t.passwordField.show }}
       </button>
     </div>
     <p
