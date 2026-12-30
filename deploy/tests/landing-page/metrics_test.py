@@ -8,6 +8,8 @@ import unittest
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../src/services/landing-page")
 NAME = f"receipt-tracker-landing-page-test-{os.getpid()}"
 APP, METRICS = "http://127.0.0.1:8080", "http://127.0.0.1:9090"
+# Its promtool checks the format. Pinned, so that a new release cannot fail the test by itself.
+PROMETHEUS = "prom/prometheus:v3.17.0"
 SECURITY = {"x-content-type-options": "nosniff", "referrer-policy": "same-origin",
             "content-security-policy": "default-src 'self'"}
 
@@ -182,7 +184,10 @@ class LandingPageTest(unittest.TestCase):
         for name in ('nginx_connections{state="active"}', 'landing_page_app_loads_total{result="full"}'):
             self.assertIn(name, series)
         self.assertTrue(any(name.startswith('nginx_info{version="1.') for name in series))
-        result = docker("run", "--rm", "-i", "--entrypoint", "promtool", "prom/prometheus", "check", "metrics",
+        # Apart from the run, which would mix the progress of a download with the output of promtool.
+        if docker("image", "inspect", PROMETHEUS, check=False).returncode:
+            docker("pull", "-q", PROMETHEUS)
+        result = docker("run", "--rm", "-i", "--entrypoint", "promtool", PROMETHEUS, "check", "metrics",
                         input=text, check=False)
         self.assertEqual((result.returncode, result.stdout + result.stderr), (0, ""))
 
