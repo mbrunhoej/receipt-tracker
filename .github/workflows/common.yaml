@@ -1,0 +1,32 @@
+name: Test common
+run-name: Common
+on:
+  push:
+    paths:
+      - 'src/common/**'
+
+jobs:
+
+  test-common:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/common
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: src/common/go.mod
+          cache-dependency-path: src/common/go.sum
+
+      - name: Run gofmt validation
+        run: test -z "$(gofmt -d . | tee /dev/stderr)"
+
+      - name: Run go vet validation
+        run: go vet ./...
+
+      - name: Run tests
+        run: go test ./...

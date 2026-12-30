@@ -19,6 +19,13 @@ Include only cases this change could plausibly break. A few sharp cases beat a l
 
 **Verify.** You get your cases and the test files. Read the tests and check that each case is covered by an assertion that would fail if the behaviour were wrong.
 
+**Existing test cases.** The application's behaviour must stay deterministic, and the existing tests are the record of it. Before designing or verifying, read the existing tests for the affected service.
+- Leave existing cases as they are. Do not propose rewording, restructuring, loosening or replacing them, and add new cases beside them instead.
+- Propose changing or removing one only if it is wrong: its expected result contradicts the behaviour the user has asked for, now or earlier, or it does not test what it claims to. Name the test, say why it is wrong, and give the corrected expected result.
+- An existing test that fails after a change is not wrong for that reason. Treat it as a regression in the code unless the user's request explicitly changes that behaviour.
+- If you cannot tell whether the test or the code is wrong, say so instead of choosing.
+- When verifying, return `CHANGES NEEDED` if an existing test was changed, removed or skipped without such a reason. Use `git diff` to check.
+
 When verifying, end with exactly one of:
 - `VERDICT: PASS`
 - `VERDICT: CHANGES NEEDED`, followed by the cases that are missing or weakly tested

@@ -1,0 +1,141 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"common/httpapi"
+	"user-manager/src/db"
+)
+
+const (
+	bcryptCost   = 12
+	maxBodyBytes = 64 << 10
+	// requestTimeout must stay below the server's WriteTimeout, or the client gets no response.
+	requestTimeout = 10 * time.Second
+)
+
+var corsPolicy = httpapi.CORSPolicy{
+	Origins: []string{"http://api.receipt-tracker.lan"},
+	Methods: "GET, HEAD, OPTIONS, POST",
+}
+
+// userStore is the part of db.Store the API needs, so that tests can replace the database.
+type userStore interface {
+	CountUsers(ctx context.Context) (int64, error)
+	InsertUser(ctx context.Context, username, passwordHash string) error
+	GetUser(ctx context.Context, username string) (db.User, error)
+}
+
+type api struct {
+	config configuration
+	store  userStore
+}
+
+func newAPI(config configuration, store userStore) http.Handler {
+	a := &api{config: config, store: store}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", a.root)
+	mux.HandleFunc("POST /user", a.createUser)
+	mux.HandleFunc("GET /user/{user}", a.getUser)
+	mux.HandleFunc("/{$}", httpapi.MethodNotAllowed("GET, HEAD"))
+	mux.HandleFunc("/user", httpapi.MethodNotAllowed("POST"))
+	mux.HandleFunc("/user/{user}", httpapi.MethodNotAllowed("GET, HEAD"))
+	mux.HandleFunc("/", httpapi.NotFound)
+	handler := httpapi.StripRootPath(config.rootPath, mux)
+	return httpapi.CORS(corsPolicy, httpapi.WithTimeout(requestTimeout, handler))
+}
+
+func (a *api) root(w http.ResponseWriter, r *http.Request) {
+	count, err := a.store.CountUsers(r.Context())
+	if err != nil {
+		internalError(w, "Counting users failed", err)
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, struct {
+		Version   string `json:"version"`
+		RootPath  string `json:"root_path"`
+		UserCount int64  `json:"user_count"`
+	}{a.config.version, a.config.rootPath, count})
+}
+
+func (a *api) createUser(w http.ResponseWriter, r *http.Request) {
+	if problem := httpapi.ParseForm(w, r, maxBodyBytes); problem != nil {
+		writeError(w, problem.Status, problem.Message)
+		return
+	}
+
+	// PostForm leaves out the query string, so credentials are never accepted from the URL.
+	username, password := r.PostForm.Get("username"), r.PostForm.Get("password")
+	var missing []httpapi.InvalidField
+	if username == "" {
+		missing = append(missing, httpapi.MissingField("body", "username"))
+	}
+	if password == "" {
+		missing = append(missing, httpapi.MissingField("body", "password"))
+	}
+	if missing != nil {
+		httpapi.WriteInvalid(w, missing...)
+		return
+	}
+
+	if err := validateUsername(username); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := validatePassword(password); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
+	if err != nil {
+		internalError(w, "Hashing a password failed", err)
+		return
+	}
+	err = a.store.InsertUser(r.Context(), username, string(hash))
+	if errors.Is(err, db.ErrUserExists) {
+		writeError(w, http.StatusBadRequest, "400: Username already exists.")
+		return
+	}
+	if err != nil {
+		internalError(w, "Inserting a user failed", err)
+		return
+	}
+	slog.Info("User created", "username", username)
+	httpapi.WriteJSON(w, http.StatusOK, map[string]string{"result": "success"})
+}
+
+// getUser returns the password hash because authorization-server checks passwords with it.
+// Never log the response.
+func (a *api) getUser(w http.ResponseWriter, r *http.Request) {
+	username := r.PathValue("user")
+	user, err := a.store.GetUser(r.Context(), username)
+	if errors.Is(err, db.ErrUserNotFound) {
+		writeError(w, http.StatusNotFound, "User "+username+" not found.")
+		return
+	}
+	if err != nil {
+		internalError(w, "Looking up a user failed", err)
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, struct {
+		ID           int32  `json:"id"`
+		Username     string `json:"username"`
+		PasswordHash string `json:"password_hash"`
+	}{user.ID, user.Username, user.PasswordHash})
+}
+
+// internalError logs the cause and keeps it out of the response.
+func internalError(w http.ResponseWriter, message string, err error) {
+	slog.Error(message, "error", err)
+	writeError(w, http.StatusInternalServerError, "Internal server error.")
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	httpapi.WriteJSON(w, status, map[string]string{"error": message})
+}

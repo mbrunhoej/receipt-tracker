@@ -1,19 +1,17 @@
 {
   "name": "Receipt Tracker Dev Container",
   "dockerFile": "Dockerfile",
-  "postCreateCommand": "pip install pre-commit && make cleanup && make install",
+  "postCreateCommand": "make cleanup && make install",
   "customizations": {
     "vscode": {
       "settings": {},
       "extensions": [
         "redhat.vscode-yaml",
         "ms-kubernetes-tools.vscode-kubernetes-tools",
-        "donjayamanne.python-extension-pack",
-        "matangover.mypy",
-        "mikoz.black-py",
         "ms-azuretools.vscode-containers",
         "donjayamanne.git-extension-pack",
-        "Vue.volar"
+        "Vue.volar",
+        "golang.go"
       ]
     }
   },

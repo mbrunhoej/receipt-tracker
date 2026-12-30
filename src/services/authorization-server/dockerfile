@@ -1,12 +1,19 @@
-FROM python:3.13-slim
+FROM golang:1.27.5-alpine AS build
 
-COPY src/ /src/authorization-server/
-COPY requirements.txt /requirements.txt
-COPY VERSION /VERSION
+# The build context is src/. The folders keep their relative places, because go.mod refers to ../../common.
+WORKDIR /build/services/authorization-server
+COPY common/go.mod common/go.sum /build/common/
+COPY services/authorization-server/go.mod services/authorization-server/go.sum ./
+RUN go mod download
+COPY common/ /build/common/
+COPY services/authorization-server/src/ src/
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /authorization-server ./src
 
-RUN pip install --no-cache-dir -r /requirements.txt
-WORKDIR /src/authorization-server
+# The binary is static. The certificates are for a GATEWAY_URL that uses https.
+FROM scratch
 
-CMD ["python", "main.py"]
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build /authorization-server /authorization-server
+USER 65532:65532
 
-
+CMD ["/authorization-server"]

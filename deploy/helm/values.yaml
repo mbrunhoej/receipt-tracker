@@ -65,6 +65,45 @@ user_manager:
     port: 80
     nodePort:
 
+# The system settings, with the same keys and values as the project's config.yaml: keep the two equal.
+# Anyone can read them, so never put a password or key here.
+
+# How long a user stays signed in, in seconds. 0 means forever. A change applies to new logins.
+token_expire_seconds: 3600
+
+# How long after the purchase the deadlines of a new receipt end, in months. Users can change their
+# own in the app. 0 leaves the date blank.
+receipt_defaults:
+  right_of_complaint_months: 12
+  warranty_months: 24
+
+config_store:
+  enabled: true
+  replicas: 1
+
+  image:
+    registry: ghcr.io/matlerbru
+    name: config-store
+    tag: latest
+    pullPolicy: Always
+
+  root_path: /api/config-store
+
+  database:
+    name: config_store
+    address: receipt-tracker-postgresql.{{ .Release.Namespace }}.svc.cluster.local
+    port: 5432
+    credentials: 
+      existingSecretName: ""
+      existingSecretUsernameKey: ""
+      existingSecretPasswordKey: ""
+
+  service:
+    enabled: true
+    type: ClusterIP
+    port: 80
+    nodePort:
+
 receipt_manager:
   enabled: true
   replicas: 1
@@ -75,7 +114,6 @@ receipt_manager:
     tag: latest
     pullPolicy: Always
 
-  token_expire: 3600
   root_path: /api/receipt-manager
   max_files_per_product: 10
 
@@ -107,7 +145,6 @@ authorization_server:
     generate: true
     existingSecretName: authorization-server
     secretKey: hashing-key
-  token_expire: 3600
   root_path: /api/authorization-server
 
   service:

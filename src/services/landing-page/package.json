@@ -1,18 +1,26 @@
 {
-  "name": "vue-docker-app",
-  "version": "1.0.0",
+  "name": "receipt-tracker-landing-page",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "serve": "vite preview"
+    "typecheck": "vue-tsc --noEmit",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "install": "^0.13.0",
-    "vue": "^3.5.16",
-    "vue-router": "^4.2.0"
+    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
+    "@fontsource-variable/spline-sans-mono": "^6.0.1",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.7"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^5.2.4",
-    "vite": "^5.0.0"
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vue-tsc": "^3.4.5"
   }
 }

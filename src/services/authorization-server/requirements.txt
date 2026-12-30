@@ -1,8 +1,0 @@
-fastapi
-uvicorn
-pytest
-requests
-redis
-python-jose
-bcrypt
-python-multipart

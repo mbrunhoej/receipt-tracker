@@ -26,13 +26,6 @@ spec:
                 name: {{ .Release.Name }}-authorization-server
                 port:
                   number: {{ .Values.authorization_server.service.port }}
-          - path: "/api/file-vault/(.*)"
-            pathType: ImplementationSpecific
-            backend:
-              service:
-                name: {{ .Release.Name }}-file-vault
-                port:
-                  number: {{ .Values.file_vault.service.port }}
           - path: "/api/user-manager/(.*)"
             pathType: ImplementationSpecific
             backend:
@@ -47,6 +40,13 @@ spec:
                 name: {{ .Release.Name }}-receipt-manager
                 port:
                   number: {{ .Values.receipt_manager.service.port }}
+          - path: "/api/config-store/(.*)"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: {{ .Release.Name }}-config-store
+                port:
+                  number: {{ .Values.config_store.service.port }}
           - path: "/login/(.*)"
             pathType: ImplementationSpecific
             backend:
@@ -61,5 +61,36 @@ spec:
                 name: {{ .Release.Name }}-landing-page
                 port:
                   number: {{ .Values.landingPage.service.port }}
+---
+# Separate from the other routes, because the body size limit applies to a whole Ingress.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-file-vault
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /$1
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    # Above file-vault's own limit of 50 MiB, so that its answer reaches the user.
+    nginx.ingress.kubernetes.io/proxy-body-size: 51m
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host }}
+      secretName: {{ .Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          - path: "/api/file-vault/(.*)"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: {{ .Release.Name }}-file-vault
+                port:
+                  number: {{ .Values.file_vault.service.port }}
 ---
 {{- end }}

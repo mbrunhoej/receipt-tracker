@@ -1,0 +1,73 @@
+package db
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// ErrFileNotFound means that the owner has no file with the requested id.
+var ErrFileNotFound = errors.New("file not found")
+
+// File is the metadata of a stored file. UUID is its object name in the object storage.
+type File struct {
+	ID        int32
+	OwnerID   int32
+	Name      string
+	Size      int32
+	UUID      string
+	Type      string
+	CreatedAt *time.Time
+}
+
+const selectFiles = "SELECT id, owner_id, name, size, uuid, type, created_at FROM files"
+
+// GetFile finds one of the owner's files. It returns ErrFileNotFound if there is none.
+func (s *Store) GetFile(ctx context.Context, ownerID, id int32) (File, error) {
+	// Query reports its error through the rows, so CollectExactlyOneRow returns it.
+	rows, _ := s.pool.Query(ctx, selectFiles+" WHERE id = $1 AND owner_id = $2", id, ownerID)
+	file, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[File])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return File{}, ErrFileNotFound
+	}
+	return file, err
+}
+
+// GetFiles returns the owner's files, oldest first.
+func (s *Store) GetFiles(ctx context.Context, ownerID int32) ([]File, error) {
+	rows, _ := s.pool.Query(ctx, selectFiles+" WHERE owner_id = $1 ORDER BY id", ownerID)
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[File])
+}
+
+// InsertFile stores a new file's metadata and returns its id. It ignores ID and CreatedAt.
+func (s *Store) InsertFile(ctx context.Context, file File) (int32, error) {
+	var id int32
+	err := s.pool.QueryRow(ctx,
+		`INSERT INTO files (owner_id, name, size, uuid, type, created_at)
+		VALUES ($1, $2, $3, $4, $5, now()) RETURNING id`,
+		file.OwnerID, file.Name, file.Size, file.UUID, file.Type).Scan(&id)
+	return id, err
+}
+
+// RenameFile changes the name of one of the owner's files. It returns ErrFileNotFound if there is
+// none.
+func (s *Store) RenameFile(ctx context.Context, ownerID, id int32, name string) error {
+	result, err := s.pool.Exec(ctx,
+		"UPDATE files SET name = $3 WHERE id = $1 AND owner_id = $2", id, ownerID, name)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return ErrFileNotFound
+	}
+	return nil
+}
+
+// DeleteFile removes the metadata of one of the owner's files. Removing one that does not exist is
+// not an error.
+func (s *Store) DeleteFile(ctx context.Context, ownerID, id int32) error {
+	_, err := s.pool.Exec(ctx, "DELETE FROM files WHERE id = $1 AND owner_id = $2", id, ownerID)
+	return err
+}

@@ -1,24 +1,32 @@
 ---
 name: common
-description: What the shared Python package in src/common does and why. Use when working in src/common, or on token validation, the cache client, the database engine, or code shared between services.
+description: What the shared Go libraries in src/common do and why. Use when working in src/common, or when code is about to be repeated in a second backend service.
 ---
 
 # common
 
-**What:** A Python package used by every backend service except the gateway.
+**What:** One Go module, `common`, with the code the backend services would otherwise each repeat. It is a library, not a service.
 
-**Why:** Token checks and connection setup must behave the same everywhere, so they are written once.
+| Package | Holds |
+|---|---|
+| `common/authentication` | Checking the bearer token through the gateway, for every service with protected routes |
+| `common/environment` | Reading strings, ports and URLs from environment variables |
+| `common/httpapi` | JSON and FastAPI-style `422` responses, form parsing, root path, timeout and CORS middleware |
+| `common/postgres` | The `DATABASE_*` settings, creating the database and tables, the connection pool |
+| `common/service` | Logging, startup and graceful shutdown of the process |
 
-## Contents
+**Why:** The services had identical copies of this code, so a fix in one could be missed in another.
 
-- `authentication.py`: `oauth2_scheme` reads the Bearer token. `validate_token(token, gateway_url)` introspects it and returns a `User` with an `id`.
-- `cache.py`: `Cache`, a small Redis client wrapper for Valkey.
-- `database.py`: `create_engine`, which builds an async Postgres engine.
-- `request_forms.py`: `TokenHeader`, currently unused.
+## How it works
+
+- Each service's `go.mod` has `replace common => ../../common`, so the code is used straight from this repository and has no version of its own. A change here takes effect in every service at its next build.
+- Because of that, a service image can only be built with `src/common` in its build context.
+- `httpapi` contains no error response with a service's own shape. Those differ (`error`, `detail`, `status` and `message`, `result` and `message`) and clients depend on them, so each service keeps its own `writeError`.
+- CORS origins, allowed methods, body limits and timeouts are passed in by the service.
 
 ## Rules
 
-- A change here affects four services. Check all the callers.
-- Its `pyproject.toml` declares no dependencies. Each service must list what this package imports (`fastapi`, `requests`, `redis`, `sqlalchemy`) in its own `requirements.txt`, because `__init__.py` imports every module.
-- `validate_token` uses blocking `requests` inside async routes, so it holds up the event loop during the call.
-- Keep service-specific logic out.
+- Move code here only when a second service needs it and it means the same in both. Business rules stay in their service.
+- After a change, run the tests of `common` and of every service.
+- Services still never read each other's database or import each other's code.
+- Only `common/postgres` may import pgx, so that services without a database do not get it in their binary.

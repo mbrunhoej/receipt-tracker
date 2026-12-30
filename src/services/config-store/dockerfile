@@ -1,0 +1,19 @@
+FROM golang:1.27.5-alpine AS build
+
+# The build context is src/. The folders keep their relative places, because go.mod refers to ../../common.
+WORKDIR /build/services/config-store
+COPY common/go.mod common/go.sum /build/common/
+COPY services/config-store/go.mod services/config-store/go.sum ./
+RUN go mod download
+COPY common/ /build/common/
+COPY services/config-store/src/ src/
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /config-store ./src
+
+# The binary is static. The certificates are for a GATEWAY_URL that uses https.
+FROM scratch
+
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build /config-store /config-store
+USER 65532:65532
+
+CMD ["/config-store"]

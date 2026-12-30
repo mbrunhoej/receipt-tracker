@@ -1,0 +1,4 @@
+# Built inside the image. Copying them from the host would bring binaries for the wrong platform.
+node_modules
+dist
+dockerfile

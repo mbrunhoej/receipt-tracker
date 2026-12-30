@@ -1,0 +1,9 @@
+# For the images of the Go services, which are built with src/ as context because they need common.
+**
+!common/go.mod
+!common/go.sum
+!common/**/*.go
+!services/*/go.mod
+!services/*/go.sum
+!services/*/src/**/*.go
+**/*_test.go

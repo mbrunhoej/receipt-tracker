@@ -1,82 +1,13 @@
+# System settings: they apply to the whole installation. config-store stores them in its database
+# when it starts, and the other services get them from there, so restart config-store after a
+# change. Anyone can read them, so never put a password or key here. On Kubernetes the same values
+# are in deploy/helm/values.yaml.
 
-disable_units: True
+# How long a user stays signed in, in seconds. 0 means forever. A change applies to new logins.
+token_expire_seconds: 3600
 
-metrics:
-  - name: combined
-    documentation: Mock metric for all types
-    labels:
-      - type
-    values:
-      - kind: static
-        value: 100
-        labels:
-          - static
-      - kind: ramp
-        period: 2m
-        peak: 100
-        invert: false
-        labels:
-          - ramp
-      - kind: square
-        period: 2m
-        magnitude: 100
-        duty_cycle: 50
-        labels:
-          - square
-      - kind: sine
-        period: 2m
-        amplitude: 50
-        offset: 50
-        labels:
-          - sine
-  - name: static
-    documentation: Mock metric for testing
-    labels:
-      - type
-    values:
-      - kind: static
-        value: 100
-        labels:
-          - static
-  - name: ramp
-    documentation: Mock metric for testing
-    labels:
-      - type
-    values:
-      - kind: ramp
-        period: 2m
-        peak: 100
-        invert: true
-        labels:
-          - ramp
-  - name: square
-    documentation: Mock metric for testing
-    labels:
-       - type
-    values:
-      - kind: square
-        period: 4m
-        magnitude: 100
-        duty_cycle: 50
-        labels:
-          - square
-  - name: sine
-    documentation: Mock metric for testing
-    labels:
-      - type
-    values:
-      - kind: sine
-        period: 2m
-        amplitude: 100
-        labels:
-          - sine
-  - name: gaussian
-    documentation: Mock metric for testing
-    labels:
-      - type
-    values:
-      - kind: gaussian
-        mean: 50
-        sigma: 10
-        labels: 
-          - gaussian
+# How long after the purchase the deadlines of a new receipt end, in months. This is what users
+# start with; each can change their own under Settings in the app. 0 leaves the date blank.
+receipt_defaults:
+  right_of_complaint_months: 12
+  warranty_months: 24

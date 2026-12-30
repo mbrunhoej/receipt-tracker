@@ -5,39 +5,36 @@ on:
     paths:
       - 'src/services/user-manager/**'
       - 'src/common/**'
+      - 'src/.dockerignore'
 
 jobs:
 
   test-user-manager:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/services/user-manager
     steps:
       - name: Check out repository code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v4
+      - name: Set up Go
+        uses: actions/setup-go@v6
         with:
-          python-version: '3.11'  
+          go-version-file: src/services/user-manager/go.mod
+          cache-dependency-path: src/services/user-manager/go.sum
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -r src/services/user-manager/requirements.txt
+      - name: Run gofmt validation
+        run: test -z "$(gofmt -d . | tee /dev/stderr)"
 
-      - name: Run Autoflake8 validation
-        run: autoflake8 --check -r src/services/user-manager
+      - name: Run go vet validation
+        run: go vet ./...
 
-      - name: Run Isort validation
-        run: isort --check-only --diff --profile black src/services/user-manager
+      - name: Run tests
+        run: go test ./...
 
-      - name: Run Black validation
-        run: black --check src/services/user-manager
-
-      - name: Run mypy validation
-        env:
-          MYPYPATH: src/common:src/services/user-manager/src
-        run: mypy src/services/user-manager --explicit-package-bases
+      - name: Build
+        run: go build -o /dev/null ./src
 
   build-user-manager-container:
     if: github.ref == 'refs/heads/main'
@@ -64,7 +61,7 @@ jobs:
           echo "📦 Building image for $service_name"
           image_name="ghcr.io/${{ github.actor }}/$service_name:$version"
 
-          docker build -t "$image_name" -f "$dir/Dockerfile" "$dir"
+          docker build -t "$image_name" -f "$dir/Dockerfile" src
           docker push "$image_name"
 
           docker tag "$image_name" "ghcr.io/${{ github.actor }}/$service_name:latest"

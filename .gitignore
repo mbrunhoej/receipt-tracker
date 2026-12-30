@@ -1,13 +1,18 @@
 .vscode/**
 
 /**/.env
-__pycache__/
-/**/*.egg-info
 
 deploy/helm/charts/*
 deploy/helm/Chart.lock
 
+/src/services/gateway/bin/
+/src/services/authorization-server/bin/
+/src/services/config-store/bin/
+/src/services/file-vault/bin/
+/src/services/receipt-manager/bin/
+/src/services/user-manager/bin/
+
 /**/node_modules
-/**/package-lock.json
+/src/services/landing-page/dist
 
 /logs/**

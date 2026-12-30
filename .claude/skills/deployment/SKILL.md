@@ -7,22 +7,34 @@ description: How Receipt Tracker is run locally and on Kubernetes, and why. Use 
 
 **What:** Two ways to run the system: `deploy/local` with the `Makefile` for development, and the Helm chart in `deploy/helm` for Kubernetes.
 
-**Why:** Local runs keep the Python services as plain processes, so they restart quickly and are easy to debug. The chart is for hosting the app on your own cluster, at `receipt-tracker.lan` by default.
+**Why:** Local runs keep the backend services as plain processes, so they restart quickly and are easy to debug. The chart is for hosting the app on your own cluster, at `receipt-tracker.lan` by default.
 
 ## Local
 
-- Docker runs Postgres, RustFS, Valkey, the landing page and nginx. The Python services run directly on the machine and reach each other on `localhost` through the gateway (`GATEWAY_URL` is set in the Makefile).
-- nginx reaches the Python services as `python-services`. The Makefile maps that name to the dev container's address, or to the Docker host when run outside it. `host.docker.internal` does not reach processes inside the dev container.
-- nginx on port 8080 is the entry point. It strips `/api/<service>` and forwards to that service's port.
+- Docker runs Postgres, RustFS, Valkey, the landing page and nginx. The backend services run directly on the machine and reach each other on `localhost` through the gateway (`GATEWAY_URL` is set in the Makefile).
+- The backend services are Go programs. `make run-<service>` builds one to `bin/` in the service's folder (not in git) and runs it. `make run-solution` builds all of them before stopping anything, so a build error leaves the running system alone. The dev container has Go; its version and checksums are pinned in `.devcontainer/Dockerfile`.
+- `config.yaml` in the project root holds the system settings: the token lifetime and the default deadline periods. config-store reads it at startup, stops if it is missing or invalid, and puts its values in the database, replacing those of the previous start. Restart config-store after a change. Its default `CONFIG_FILE_PATH` is relative to the service's folder, where the Makefile starts it.
+- `make close-services` finds processes by their exact command line and working folder. Change it when a service's start command changes.
+- `make run-solution` waits for `/` on each service. In user-manager that also checks the database; in file-vault it checks neither the database nor object storage. config-store answers only after it has stored the settings, but the check does not go through the gateway.
+- Login needs config-store, reached through the gateway. While either is down, nobody can sign in.
+- nginx reaches the backend services as `python-services`, user-manager included. The Makefile maps that name to the dev container's address, or to the Docker host when run outside it. `host.docker.internal` does not reach processes inside the dev container.
+- nginx on port 8080 is the entry point. It strips `/api/<service>` and forwards to that service's port. file-vault's route allows bodies of 51 MiB, just above the service's own limit of 50 MiB, so that the service answers when a file is too large. The other routes keep nginx's default of 1 MiB.
 
 ## Kubernetes
 
-- The ingress does the job nginx does locally. Containers are expected to listen on 8080, behind services on port 80.
-- Postgres and Valkey come from Bitnami subcharts. Object storage is not included; any S3-compatible server must be supplied.
+- Two ingresses do the job nginx does locally. file-vault has its own, because the body size limit (`proxy-body-size`) applies to a whole Ingress. Keep that limit equal to the one in the local nginx config. Containers are expected to listen on 8080, behind services on port 80.
+- authorization-server, config-store, file-vault and receipt-manager need `GATEWAY_URL`, including `http://`. The last three stop at startup if the scheme is missing. The gateway reads its services file at startup from the ConfigMap, mounted at `/services.yaml`. A checksum annotation restarts it when a ConfigMap changes, so that it learns new routes.
+- config-store's `config.yaml` is made from `token_expire_seconds` and `receipt_defaults` in `values.yaml` (template `receipt-tracker.config` in `_helpers.tpl`) and mounted at `/config.yaml` from a ConfigMap of its own, because the other one becomes environment variables. A checksum annotation restarts the pods when the values change. Keep the values equal to those in the project's `config.yaml`; nothing checks this, and the image does not contain that file. A new system setting must be added to `config.yaml`, `values.yaml` and that template, because config-store stops on a missing or unknown key.
+- Helm reads numbers as floating point and writes large ones as `4.294967295e+09`, which config-store refuses. Pass numbers through `receipt-tracker.wholeNumber`.
+- Postgres and Valkey come from Bitnami subcharts. Object storage is not included; any S3-compatible server must be supplied, with the bucket already created.
+- The Go images are built with `src/` as context, because every service uses `src/common`: `docker build -f src/services/<service>/dockerfile src`. The folders keep their relative places inside the build, so that `replace common => ../../common` works. `src/.dockerignore` lists what may enter the context; a service that embeds a file other than Go source needs it added there. The landing page is built from its own folder.
+- A change in `src/common` runs the workflow of every Go service. The image tag comes from each service's `VERSION`, so raise all six, or the existing tags are overwritten.
+- The Go images contain only a static binary and run as user 65532. They have no shell. Images of services that may make TLS calls include CA certificates: those that call the gateway, for an https `GATEWAY_URL`, and file-vault, for `MINIO_SECURE=true`. Add them to another service if it makes TLS calls that verify the server.
+- file-vault holds each upload in memory, up to 50 MiB. Allow for that when setting a memory limit; the chart sets none.
 - Images come from `ghcr.io/matlerbru`. The chart is published on pushes to `initial` that touch `deploy/helm`; raise `version` in `Chart.yaml` when changing it.
 
 ## Rules
 
-- A new service needs changes in: the Makefile, the local `services.yaml`, the nginx config, the Helm templates and values, and a workflow.
+- A new service needs changes in: the Makefile, the local `services.yaml`, the nginx config, the Helm templates and values, and a workflow (triggered by `src/common/**` too, if it uses it).
 - Treat the chart as unfinished. Read "Known problems" in `CLAUDE.md` before trying to install it.
 - Default credentials such as `postgres` and `minioadmin` are for local use only.

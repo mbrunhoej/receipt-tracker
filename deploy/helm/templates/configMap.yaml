@@ -9,8 +9,7 @@ data:
   PORT: "8080"
   CACHE_ADDRESS: {{ .Release.Name }}-valkey-primary.{{ .Release.Namespace }}.svc.cluster.local
   CACHE_PORT: {{ tpl (quote .Values.valkey.primary.service.ports.valkey) . }}
-  TOKEN_EXPIRE: {{ tpl (quote .Values.authorization_server.token_expire) . }}
-  GATEWAY_URL: {{ .Release.Name }}-gateway.{{ .Release.Namespace }}.svc.cluster.local:80
+  GATEWAY_URL: http://{{ .Release.Name }}-gateway.{{ .Release.Namespace }}.svc.cluster.local:80
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -27,7 +26,7 @@ data:
   MINIO_BUCKET_NAME: {{ tpl .Values.file_vault.object_storage.bucket_name . | quote }}
   MINIO_ADDRESS: {{ tpl (quote .Values.file_vault.object_storage.address) . }}
   MINIO_SECURE: {{ tpl (quote .Values.file_vault.object_storage.secure) . }}
-  GATEWAY_URL: {{ .Release.Name }}-gateway.{{ .Release.Namespace }}.svc.cluster.local:80
+  GATEWAY_URL: http://{{ .Release.Name }}-gateway.{{ .Release.Namespace }}.svc.cluster.local:80
   MAX_FILES_PER_PRODUCT: {{ tpl (quote .Values.file_vault.max_files_per_product) . }}
 ---
 apiVersion: v1
@@ -49,12 +48,37 @@ metadata:
   name: {{ .Release.Name }}-receipt-manager
   namespace: {{ .Release.Namespace }}
 data:
-  APPLICATION_NAME: user-manager
-  ROOT_PATH: {{ tpl .Values.user_manager.root_path . | quote }}
+  APPLICATION_NAME: receipt-manager
+  ROOT_PATH: {{ tpl .Values.receipt_manager.root_path . | quote }}
   PORT: "8080"
-  DATABASE_NAME: {{ tpl .Values.user_manager.database.name . | quote }}
-  DATABASE_ADDRESS: {{ tpl .Values.user_manager.database.address . | quote }}
-  DATABASE_PORT: {{ tpl (quote .Values.user_manager.database.port) . }}
+  DATABASE_NAME: {{ tpl .Values.receipt_manager.database.name . | quote }}
+  DATABASE_ADDRESS: {{ tpl .Values.receipt_manager.database.address . | quote }}
+  DATABASE_PORT: {{ tpl (quote .Values.receipt_manager.database.port) . }}
+  GATEWAY_URL: http://{{ .Release.Name }}-gateway.{{ .Release.Namespace }}.svc.cluster.local:80
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config-store
+  namespace: {{ .Release.Namespace }}
+data:
+  APPLICATION_NAME: config-store
+  ROOT_PATH: {{ tpl .Values.config_store.root_path . | quote }}
+  PORT: "8080"
+  DATABASE_NAME: {{ tpl .Values.config_store.database.name . | quote }}
+  DATABASE_ADDRESS: {{ tpl .Values.config_store.database.address . | quote }}
+  DATABASE_PORT: {{ tpl (quote .Values.config_store.database.port) . }}
+  GATEWAY_URL: http://{{ .Release.Name }}-gateway.{{ .Release.Namespace }}.svc.cluster.local:80
+---
+# Separate from the one above, whose keys all become environment variables.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config-store-config
+  namespace: {{ .Release.Namespace }}
+data:
+  config.yaml: |
+    {{- include "receipt-tracker.config" . | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -65,6 +89,9 @@ data:
   services.yaml: |
     {{- if .Values.authorization_server.enabled }}
     authorization-server: {{ .Release.Name }}-authorization-server.{{ .Release.Namespace }}.svc.cluster.local:80
+    {{- end }}
+    {{- if .Values.config_store.enabled }}
+    config-store: {{ .Release.Name }}-config-store.{{ .Release.Namespace }}.svc.cluster.local:80
     {{- end }}
     {{- if .Values.file_vault.enabled }}
     file-vault: {{ .Release.Name }}-file-vault.{{ .Release.Namespace }}.svc.cluster.local:80

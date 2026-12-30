@@ -5,19 +5,30 @@ description: What the file-vault service does and why. Use when working in src/s
 
 # file-vault
 
-**What:** Stores, returns and deletes files. The bytes go to RustFS and the metadata (name, size, type, owner) to Postgres. Port 8002, database `file_vault`, bucket `receipt-tracker`.
+**What:** Stores, returns, renames and deletes files. The bytes go to RustFS and the metadata (name, size, type, owner) to Postgres. Written in Go (`net/http`, pgx and minio-go). Port 8002, database `file_vault`, bucket `receipt-tracker`.
 
 **Why:** Receipts need a photo or PDF as proof of purchase. Keeping bytes in object storage keeps large files out of Postgres, and a separate service keeps storage details out of receipt-manager.
 
 ## How it works
 
-- `POST /file` uploads: `file_obj` is multipart form data, while `name` and `owner_id` are query parameters.
-- `GET /file?id=` downloads, `GET /file/data?id=` returns metadata, `GET /files/data/all` lists every user's files, `DELETE /file?id=` deletes.
+- Every route but `/` validates the bearer token first, through `common/authentication`, and works only on the files of its user. Another user's file is answered like one that does not exist.
+- `POST /file` uploads: `file_obj` is multipart form data, while `name` is a query parameter.
+- `GET /file?id=` downloads, `GET /file/data?id=` returns metadata, `GET /files/data/all` lists the user's files, `PATCH /file?id=` (form field `name`) renames, `DELETE /file?id=` deletes.
 - Each file has two ids: the integer `id` is used in the API, and `uuid` is the object name in RustFS.
-- Uploads and downloads are held fully in memory.
+- Uploads are held in memory and limited to 50 MiB (`413` above that). Downloads are streamed.
+- Only pictures (JPEG, PNG, GIF, WebP, HEIC) and PDFs are accepted, `415` otherwise. `src/content_type.go` tells the type from the content, not the name. Files stored earlier may have other types. Downloads are always sent as `application/octet-stream` attachments.
+- `src/api.go` has the routes, `src/object_storage.go` the RustFS access, `src/db/` the Postgres access. The API uses both through interfaces, so tests need neither.
+- It replaced a Python version. The table definition, object names, response bodies, FastAPI-style `422` bodies and the `200` for deleting an unknown id are kept from it so that existing data and clients keep working. There is no `/docs` page.
 
 ## Rules
 
-- Nothing calls this service yet, and it has no authentication. Add token validation and owner checks before connecting it to the UI.
-- RustFS and Postgres are written separately, with no shared transaction. Consider what a failure between the two leaves behind.
-- Only `object_storage.py` should talk to RustFS. It uses the `minio` Python package because RustFS speaks the same S3 API; the `MINIO_*` settings are named after that client.
+- The browser uploads and downloads here directly, and receipt-manager reads `/file/data` when a file is attached to a receipt and calls `PATCH /file` and `DELETE /file` when one is renamed or removed. It keeps a copy of the name, so rename attached files through it.
+- Take the owner from the token, never from the request, and filter every query by it.
+- Do not accept types that can hold scripts, such as SVG and HTML.
+- An upload that is never attached to a receipt stays stored. Nothing cleans these up.
+- RustFS and Postgres are written separately, with no shared transaction. Consider what a failure between the two leaves behind:
+  - Upload writes the object first. If the metadata then fails, the object is left and its uuid is logged.
+  - Delete removes the object first. If the metadata then fails, repeating the delete finishes it.
+- Only `object_storage.go` should talk to RustFS. It uses the `minio-go` client because RustFS speaks the same S3 API; the `MINIO_*` settings are named after that client.
+- Never put a database or storage error in a response. The Python version did.
+- File names come from the uploader. Never write one into a header without encoding it.

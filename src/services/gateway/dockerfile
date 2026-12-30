@@ -1,12 +1,18 @@
-FROM python:3.13-slim
+FROM golang:1.27.5-alpine AS build
 
-COPY src/ /src/gateway/
-COPY requirements.txt /requirements.txt
-COPY VERSION /VERSION
+# The build context is src/. The folders keep their relative places, because go.mod refers to ../../common.
+WORKDIR /build/services/gateway
+COPY common/go.mod common/go.sum /build/common/
+COPY services/gateway/go.mod services/gateway/go.sum ./
+RUN go mod download
+COPY common/ /build/common/
+COPY services/gateway/src/ src/
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /gateway ./src
 
-RUN pip install --no-cache-dir -r /requirements.txt
-WORKDIR /src/gateway
+# The binary is static and calls the other services over plain HTTP, so it needs nothing else.
+FROM scratch
 
-CMD ["python", "main.py"]
+COPY --from=build /gateway /gateway
+USER 65532:65532
 
-
+CMD ["/gateway"]

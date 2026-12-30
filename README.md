@@ -1,12 +1,13 @@
 # Receipt Tracker
 
-Receipt Tracker is a multi-service platform for storing purchase receipts, attaching supporting documents, and managing user access. The system is composed of FastAPI microservices, a Vue 3 landing page, shared Python utilities, and infrastructure for persistence, caching, and object storage.
+Receipt Tracker is a multi-service platform for storing purchase receipts, attaching supporting documents, and managing user access. The system is composed of Go microservices, a Vue 3 landing page, and infrastructure for persistence, caching, and object storage.
 
 ## Feature Highlights
 - User registration and credential management with hashed passwords.
 - OAuth2 password grant login that issues short-lived JWT access tokens.
-- Authenticated CRUD endpoints for managing receipt metadata.
+- Authenticated endpoints for creating, listing and editing receipts, and attaching files to them and removing them.
 - File vault backed by RustFS object storage for uploading and downloading attachments.
+- Config store for system settings and each user's own settings, such as default deadline periods.
 - API gateway for routing requests by service and an NGINX reverse proxy for browser access.
 - Helm chart for Kubernetes deployments and a devcontainer for reproducible local setup.
 
@@ -26,44 +27,54 @@ API Gateway (src/services/gateway)
  ├── Receipt Manager (src/services/receipt-manager)
  │     └── Postgres schema: receipts
  │     └── RustFS via File Vault for attachments
- └── File Vault (src/services/file-vault)
-       └── Postgres schema: files
-       └── RustFS bucket: receipt-tracker
-
-Shared helpers live in src/common (auth middleware, DB engine factory, cache client, request forms).
+ ├── File Vault (src/services/file-vault)
+ │     └── Postgres schema: files
+ │     └── RustFS bucket: receipt-tracker
+ └── Config Store (src/services/config-store)
+       └── Postgres schema: system_settings, user_settings
 ```
 
 ### Service Inventory
 | Service | Default Port | Responsibilities | Key Dependencies |
 |---------|--------------|------------------|------------------|
-| `gateway` | 8000 | Routes `/{service}/…` requests to configured upstreams, strips prefixes. | FastAPI, httpx, `deploy/local/gateway/services.yaml` |
-| `authorization-server` | 8001 | Validates credentials via user-manager, issues JWTs, introspects tokens. | FastAPI, Redis/Valkey, `python-jose`, bcrypt |
-| `file-vault` | 8002 | Stores file metadata and binary payloads in Postgres + RustFS. | FastAPI, SQLModel, RustFS (S3) |
-| `receipt-manager` | 8003 | CRUD for receipt metadata; authorizes via gateway->authorization-server. | FastAPI, SQLModel, Postgres |
-| `user-manager` | 8004 | Registers users, returns hashed credentials for authentication flow. | FastAPI, SQLModel, bcrypt |
-| `landing-page` | 8180 (local container) | Vue single-page app for sign-in, registration, and receipt UI. | Vite, Vue 3, browser Fetch API |
+| `gateway` | 8000 | Routes `/{service}/…` requests to configured upstreams, strips prefixes. | Go, `net/http/httputil`, `deploy/local/gateway/services.yaml` |
+| `authorization-server` | 8001 | Validates credentials via user-manager, gets the token lifetime from config-store, issues JWTs, introspects tokens. | Go, go-redis (Valkey), `golang-jwt`, `golang.org/x/crypto/bcrypt` |
+| `file-vault` | 8002 | Stores file metadata and binary payloads in Postgres + RustFS. | Go, pgx, minio-go, RustFS (S3) |
+| `receipt-manager` | 8003 | CRUD for receipt metadata; authorizes via gateway->authorization-server. | Go, pgx |
+| `user-manager` | 8004 | Registers users, returns hashed credentials for authentication flow. | Go, pgx, `golang.org/x/crypto/bcrypt` |
+| `config-store` | 8005 | Keeps the system settings and each user's settings. | Go, pgx, `config.yaml` |
+| `landing-page` | 8180 (local container) | Vue single-page app for sign-in, registration, and receipt UI. | Vite, Vue 3, Tailwind CSS, nginx |
 | `nginx` reverse proxy | 8080 | Public entrypoint that rewrites `/api/*` to services and serves landing page. | Docker, NGINX config |
 
 Supporting services started via `make ensure-environment`: Postgres 15, RustFS, Valkey.
 
+### Shared Libraries (`src/common`)
+The backend services share one Go module, `common`, which each `go.mod` points to with a `replace`:
+
+| Package | Purpose |
+|---------|---------|
+| `common/authentication` | Validates bearer tokens through the gateway. |
+| `common/environment` | Reads strings, ports and URLs from environment variables. |
+| `common/httpapi` | JSON responses, form parsing, and root path, timeout and CORS middleware. |
+| `common/postgres` | `DATABASE_*` settings, database and table creation, connection pool. |
+| `common/service` | Logging, startup and graceful shutdown. |
+
 ## Data & Infrastructure
-- **Postgres**: Each business service owns a schema (`file_vault`, `user_manager`, `receipt_manager`). Tables are created on startup via SQLModel metadata (`ensure_tables.py`).
-- **RustFS**: S3-compatible object storage for uploaded documents, accessed with the `minio` Python client (hence the `MINIO_*` variables). Bucket `receipt-tracker` is created automatically.
+- **Postgres**: Each business service owns a schema (`file_vault`, `user_manager`, `receipt_manager`, `config_store`). Tables are defined in each service's `src/db/tables.go` and created on startup.
+- **RustFS**: S3-compatible object storage for uploaded documents, accessed with the `minio-go` client (hence the `MINIO_*` variables). Bucket `receipt-tracker` is created automatically.
 - **Valkey (Redis API)**: Caches issued access tokens with expiry for introspection checks.
-- **Common package (`src/common`)**: Exposes `common.database.create_engine`, `common.cache.Cache`, and `common.authentication` (OAuth2 dependency + token introspection helper).
 - **Logging**: Services log to STDOUT; `make run-solution` pipes output to `logs/*.log`.
 
 ## Local Development
 
 ### Prerequisites
-- Python 3.11 (for running services natively).
+- Go 1.27 or newer (for the backend services).
 - Docker daemon (used for Postgres, RustFS, Valkey, landing page, reverse proxy).
-- Node.js 18+ (only if developing the landing page outside Docker).
+- Node.js 22.12+ (only if developing the landing page outside Docker).
 
 ### Install Tooling
 ```bash
-make install          # upgrades pip, installs every requirements.txt, and installs src/common as editable
-pre-commit install    # optional but recommended (configured in .pre-commit-config.yaml)
+make install          # downloads the Go modules
 ```
 
 ### Start Supporting Services
@@ -85,43 +96,53 @@ make cleanup
 ```
 
 ### Run Individual Services
-Each backend service exposes a `main.py` entrypoint. Example (after `make ensure-environment`):
+Run a backend service with `make run-<service>`. Example (after `make ensure-environment`):
 ```bash
-cd src/services/user-manager
-python src/main.py
+make run-file-vault
 ```
+The target builds the service first.
 The gateway expects a services manifest; by default `make run-gateway` sets `SERVICES_FILE_PATH=deploy/local/gateway/services.yaml`.
 
 ### Dev Container
-`.devcontainer/devcontainer.json` builds from `.devcontainer/Dockerfile`, installs development extensions, and executes `pip install pre-commit && make cleanup && make install` after creation.
+`.devcontainer/devcontainer.json` builds from `.devcontainer/Dockerfile`, installs development extensions, and executes `make cleanup && make install` after creation.
 
 ## Configuration Reference
 
-### Gateway (`src/services/gateway/src/configuration.py`)
-| Variable | Default | Notes |
-|----------|---------|-------|
-| `APPLICATION_NAME` | `"Gateway"` | Cosmetic. |
-| `ROOT_PATH` | `""` | Useful behind reverse proxies. |
-| `PORT` | `8000` | Uvicorn port. |
-| `SERVICES_FILE_PATH` | `deploy/local/gateway/services.yaml` | YAML mapping of `{service: host:port}` used for routing. |
+Settings of the whole installation are in `config.yaml` in the project root. config-store stores them in its database when it starts, and the other services get them from there, so restart config-store after changing the file. The environment variables below hold only what a service needs before it can ask config-store, and secrets.
 
-### Authorization Server (`src/services/authorization-server/src/configuration.py`)
+| Setting in `config.yaml` | Shipped value | Notes |
+|--------------------------|---------------|-------|
+| `token_expire_seconds` | `3600` | Seconds a login stays valid. `0` means forever. Applies to new logins. |
+| `receipt_defaults.right_of_complaint_months` | `12` | 0 to 1200. Used until a user saves their own. |
+| `receipt_defaults.warranty_months` | `24` | 0 to 1200. Used until a user saves their own. |
+
+All of them are required. A missing, unknown or invalid setting stops config-store at startup.
+
+### Gateway (`src/services/gateway/src/configuration.go`)
 | Variable | Default | Notes |
 |----------|---------|-------|
-| `APPLICATION_NAME` | `"AuthorizationServer"` | Cosmetic. |
+| `ROOT_PATH` | `""` | Prefix to remove from request paths, for use behind reverse proxies. |
+| `VERSION` | `"0.0.0"` | Shown by `GET /`. |
+| `PORT` | `8000` | Port to listen on. |
+| `SERVICES_FILE_PATH` | `deploy/local/gateway/services.yaml` | YAML mapping of `{service: host:port}` used for routing. A missing, invalid or empty file stops the gateway at startup. |
+
+### Authorization Server (`src/services/authorization-server/src/configuration.go`)
+| Variable | Default | Notes |
+|----------|---------|-------|
 | `ROOT_PATH` | `"/api/authorization-server"` | Combined with nginx/gateway routing. |
-| `PORT` | `8001` | Uvicorn port. |
+| `PORT` | `8001` | HTTP port. |
 | `CACHE_ADDRESS` | `"host.docker.internal"` | Redis/Valkey host. |
 | `CACHE_PORT` | `6379` | Redis/Valkey port. |
 | `HASHING_KEY` | `"unset"` | HS256 signing secret; **must be overridden in production**. |
-| `TOKEN_EXPIRE` | `3600` | Seconds tokens remain cached/valid. |
-| `GATEWAY_URL` | `"http://host.docker.internal:8000"` | Used to reach other services (user-manager). |
+| `GATEWAY_URL` | `"http://host.docker.internal:8000"` | Used to reach other services (user-manager, config-store). Login fails while config-store is unavailable. |
 
-### File Vault (`src/services/file-vault/src/configuration.py`)
+An invalid port or an empty `HASHING_KEY`, stops the service at startup.
+
+### File Vault (`src/services/file-vault/src/configuration.go`)
 | Variable | Default | Notes |
 |----------|---------|-------|
 | `ROOT_PATH` | `"/api/file-vault"` | API prefix. |
-| `PORT` | `8002` | Uvicorn port. |
+| `PORT` | `8002` | HTTP port. An invalid port stops the service at startup. |
 | `DATABASE_NAME` | `"file_vault"` | Database schema created automatically. |
 | `DATABASE_ADDRESS` | `"host.docker.internal"` | Postgres host. |
 | `DATABASE_PORT` | `5432` | Postgres port. |
@@ -132,22 +153,20 @@ The gateway expects a services manifest; by default `make run-gateway` sets `SER
 | `MINIO_BUCKET_NAME` | `"receipt-tracker"` | Bucket for objects. |
 | `MINIO_ADDRESS` | `"host.docker.internal:9000"` | Object storage (S3) endpoint. |
 | `MINIO_SECURE` | `"false"` | Toggle HTTPS. |
-| `CACHE_ADDRESS` | `None` | Reserved for optional caching. |
-| `GATEWAY_URL` | `"http://host.docker.internal:8000"` | For future token validation. |
+| `GATEWAY_URL` | `"http://host.docker.internal:8000"` | Used to validate tokens. Without `http://` or `https://` it stops the service at startup. |
+| `VERSION` | `"0.0.0"` | Reported by `GET /`. |
 
-### Receipt Manager (`src/services/receipt-manager/src/configuration.py`)
-Variables mirror File Vault, with `DATABASE_NAME="receipt_manager"` and `PORT=8003`. Note the typo `gatway_url` in the module; set `GATEWAY_URL` in the environment to avoid relying on the default.
+### Receipt Manager (`src/services/receipt-manager/src/configuration.go`)
+Reads `ROOT_PATH` (`"/api/receipt-manager"`), `VERSION`, `PORT` (`8003`), `DATABASE_NAME` (`"receipt_manager"`), the other `DATABASE_*` variables with the same defaults as File Vault, and `GATEWAY_URL` (`"http://host.docker.internal:8000"`), which is used to validate tokens and look up files. An invalid port, or a `GATEWAY_URL` without `http://` or `https://`, stops the service at startup.
 
-### User Manager (`src/services/user-manager/src/configuration.py`)
-Analogous to Receipt Manager with `DATABASE_NAME="user_manager"` and `PORT=8004`. Exposes validation rules for usernames/passwords in `api.py`.
+### User Manager (`src/services/user-manager/src/configuration.go`)
+Reads `ROOT_PATH` (`"/api/user-manager"`), `VERSION`, `PORT` (`8004`), `DATABASE_NAME` (`"user_manager"`) and the other `DATABASE_*` variables with the same defaults as File Vault. An invalid port stops the service at startup. Validation rules for usernames/passwords are in `validation.go`.
 
-### Frontend Environment (`deploy/local/landing-page/env`)
-```
-VITE_AUTHORIZATION_SERVER_BASE_URL=localhost:8001
-VITE_RECEIPT_MANAGER_BASE_URL=localhost:8003
-VITE_USER_MANAGER_BASE_URL=localhost:8004
-```
-When running the Vue app outside Docker, export these variables or create `.env`.
+### Config Store (`src/services/config-store/src/configuration.go`)
+Reads `ROOT_PATH` (`"/api/config-store"`), `VERSION`, `PORT` (`8005`), `DATABASE_NAME` (`"config_store"`), the other `DATABASE_*` variables with the same defaults as File Vault, `GATEWAY_URL` (`"http://host.docker.internal:8000"`), which is used to validate tokens, and `CONFIG_FILE_PATH` (`"../../../config.yaml"`). An invalid port or configuration file, or a `GATEWAY_URL` without `http://` or `https://`, stops the service at startup.
+
+### Frontend
+The landing page reads no environment variables. It calls the services on relative `/api/...` paths, so it needs nginx or the ingress in front of it.
 
 ## API Surface
 
@@ -168,43 +187,60 @@ When running the Vue app outside Docker, export these variables or create `.env`
 ### Receipt Manager (`/api/receipt-manager`)
 | Method | Path | Description | Auth |
 |--------|------|-------------|------|
-| `GET` | `/` | Health/version metadata. | Bearer |
+| `GET` | `/` | Health/version metadata. | None |
 | `GET` | `/receipt/count` | Count receipts for authenticated user. | Bearer |
-| `GET` | `/receipts` | List receipts (optional `start`, `amount`). | Bearer |
+| `GET` | `/receipts` | List receipts with their attached files (optional `start`, `amount`). | Bearer |
 | `POST` | `/receipt` | Create receipt metadata (form data `name`, `purchaseDate`, ...). | Bearer |
-| `GET` | `/receipt/{id}` | Placeholder endpoint (`...` in code). | Bearer |
+| `POST` | `/receipt/{id}/files` | Attach a file from file-vault (form field `file_id`). | Bearer |
+| `PATCH` | `/receipt/{id}/files/{file_id}` | Rename an attached file, here and in file-vault (form field `name`, at most 255 characters). | Bearer |
+| `DELETE` | `/receipt/{id}/files/{file_id}` | Take a file off a receipt and delete it from file-vault. | Bearer |
+| `PUT` | `/receipt/{id}` | Replace a receipt's metadata (same form data as creating; a field left out is cleared). | Bearer |
+| `GET` | `/receipt/{id}` | Not built yet; returns `501`. | Bearer |
+
+### Config Store (`/api/config-store`)
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| `GET` | `/` | Health/version metadata. | None |
+| `GET` | `/system` | The system settings. They hold nothing secret. | None |
+| `GET` | `/settings` | The user's settings: their default deadline periods in months. One they have not saved has the system's value. | Bearer |
+| `PUT` | `/settings` | Save them (form fields `rightOfComplaintMonths`, `warrantyMonths`, 0 to 1200). | Bearer |
 
 ### File Vault (`/api/file-vault`)
 | Method | Path | Description | Auth |
 |--------|------|-------------|------|
-| `GET` | `/` | Health/version metadata. | Optional |
-| `GET` | `/file` | Stream file bytes by numeric ID. | Optional |
-| `GET` | `/file/data` | Metadata for a single file. | Optional |
-| `GET` | `/files/data/all` | All file metadata. | Optional |
-| `POST` | `/file` | Upload binary file (form fields `name`, `owner_id`, `file_obj`). | Optional |
-| `DELETE` | `/file` | Delete file by ID. | Optional |
+| `GET` | `/` | Health/version metadata. | None |
+| `GET` | `/file` | Stream file bytes by numeric ID. | Bearer |
+| `GET` | `/file/data` | Metadata for a single file. | Bearer |
+| `GET` | `/files/data/all` | Metadata of all the user's files. | Bearer |
+| `POST` | `/file` | Upload a picture or PDF of at most 50 MiB (query parameter `name`; form file `file_obj`). | Bearer |
+| `PATCH` | `/file` | Rename a file by ID (form field `name`, at most 255 characters). | Bearer |
+| `DELETE` | `/file` | Delete file by ID. | Bearer |
 
-The gateway forwards requests of the form `/{service}/…` to the host/port listed in `services.yaml`, preserving headers except `Content-Length`.
+The owner is always the token's user. Another user's file is answered as if it did not exist.
+
+The gateway forwards requests of the form `/{service}/…` to the host/port listed in `services.yaml`. Headers, query strings and bodies pass through unchanged in both directions, apart from hop-by-hop headers such as `Connection`. It answers `404` for an unknown service, `502` if the service cannot be reached and `504` if it does not respond in time. `GET /` returns the gateway's own version metadata.
 
 ## Frontend (Vue 3)
-- Located at `src/services/landing-page`.
-- Uses Vue Router to handle `/login`, `/register`, `/home`.
-- Auth flow: `Login.vue` fetches `/api/authorization-server/token` and stores the access token in a `token` cookie. `Root.vue` introspects the token before routing. `Home.vue` aggregates UI widgets (`AddReceipt`, `ReceiptList`, `SignOut`).
-- Development commands:
+- Located at `src/services/landing-page`. Written in TypeScript with Vue 3, Vue Router, Tailwind CSS and Vite.
+- Pages are in `src/views`: `/login`, `/register` and `/home`. `/home` lists the receipts with the time left on each deadline, and has search, filters the form for adding or editing one and the files attached to each.
+- `src/api.ts` makes every request, `src/session.ts` keeps the access token in a `token` cookie, and `src/deadlines.ts` does the date arithmetic.
+- To develop with live reload, start the rest of the system and then Vite, which sends `/api` to `http://localhost:8080`:
   ```bash
+  make run-solution
   cd src/services/landing-page
-  npm install
+  npm ci
   npm run dev
   ```
-  Ensure API services are reachable at `http://localhost:8001-8004` or configure via Vite env variables.
+- `npm run build` checks the types and builds the app.
 
 ## Testing
-- `file-vault-test/integration/blackbox.py` starts the service via `run.sh` and exercises upload/list/delete flows (currently aligned with an older API signature—treat as reference).
-- No automated tests exist for other services; consider adding pytest suites per service.
-- Run tests with `pytest` from each service directory or from the repository root after setting up dependencies.
+- Each backend service has Go tests in `_test.go` files beside the code. They need no running containers.
+- Run them per service: `cd src/services/<service> && go test ./...`
+- The shared libraries have their own: `cd src/common && go test ./...`
+- The frontend has no automated tests.
 
 ## Deployment
-- **Docker**: Each service includes a `dockerfile`. The Makefile orchestrates local containers for gateway, landing page, and nginx.
+- **Docker**: Each service includes a `dockerfile`. The Go images need `src/common`, so build them from the repository root with `docker build -f src/services/<service>/dockerfile src`. The Makefile orchestrates local containers for gateway, landing page, and nginx.
 - **Helm Chart (`deploy/helm`)**: Bakes in deployments, services, config maps, secrets, and supporting charts (PostgreSQL, Valkey). Basic usage:
   ```bash
   helm dependency update deploy/helm
@@ -213,19 +249,14 @@ The gateway forwards requests of the form `/{service}/…` to the host/port list
   Override defaults in `values.yaml` to point at managed Postgres/S3-compatible storage instances and supply secure secrets (`authorization_server.hashingKey` etc.).
 
 ## Coding Standards & Tooling
-- Formatting: `black` (line length 100) and `isort` (`black` profile) configured globally.
-- Linting: `autoflake` removes unused imports on commit via pre-commit hooks.
-- Common package contains `py.typed` for type hints; services rely on `sqlmodel`, `asyncpg`, and FastAPI async patterns.
+- `gofmt` and `go vet` must be clean; CI checks both for every backend service.
 
 ## Known Limitations & TODOs
-- `src/services/authorization-server/src/api.py` checks `if not id` during introspection; it should check `user_id` and return consistent `username` data.
-- `src/services/receipt-manager/src/api.py` exposes a stubbed `GET /receipt/{id}` endpoint; implementation is pending.
-- Vue `ReceiptList.vue` initial pagination logic does not react to page changes (state resets inside `updateTable`). Needs refactoring for production use.
-- Integration tests reference legacy parameters (`product_id`, `/files` endpoints). Update or replace when expanding automated coverage.
+- `src/services/receipt-manager/src/api.go` exposes a stubbed `GET /receipt/{id}` endpoint; implementation is pending.
 
 ## Contributing
 1. Create a feature branch.
-2. Run `pre-commit run --all-files` before committing.
+2. Run `gofmt -l .`, `go vet ./...` and `go test ./...` in each service you changed before committing. After a change in `src/common`, do so there and in every service.
 3. Provide accompanying tests or manual verification steps where possible.
 4. Update this README if you modify architecture or APIs.
 

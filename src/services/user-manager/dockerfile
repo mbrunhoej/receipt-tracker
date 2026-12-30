@@ -1,12 +1,18 @@
-FROM python:3.13-slim
+FROM golang:1.27.5-alpine AS build
 
-COPY src/ /src/user-manager/
-COPY requirements.txt /requirements.txt
-COPY VERSION /VERSION
+# The build context is src/. The folders keep their relative places, because go.mod refers to ../../common.
+WORKDIR /build/services/user-manager
+COPY common/go.mod common/go.sum /build/common/
+COPY services/user-manager/go.mod services/user-manager/go.sum ./
+RUN go mod download
+COPY common/ /build/common/
+COPY services/user-manager/src/ src/
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /user-manager ./src
 
-RUN pip install --no-cache-dir -r /requirements.txt
-WORKDIR /src/user-manager
+# The binary is static and makes no outgoing TLS connections, so it needs nothing else.
+FROM scratch
 
-CMD ["python", "main.py"]
+COPY --from=build /user-manager /user-manager
+USER 65532:65532
 
-
+CMD ["/user-manager"]

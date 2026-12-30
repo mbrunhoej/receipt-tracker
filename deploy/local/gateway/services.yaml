@@ -3,3 +3,4 @@ authorization-server: localhost:8001
 file-vault: localhost:8002
 user-manager: localhost:8004
 receipt-manager: localhost:8003
+config-store: localhost:8005

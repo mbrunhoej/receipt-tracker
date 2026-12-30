@@ -1,0 +1,403 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"math"
+	"mime"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"common/authentication"
+	"common/httpapi"
+	"file-vault/src/db"
+)
+
+const (
+	// Uploads are held in memory, so this also limits what one request can use.
+	maxUploadBytes = 50 << 20
+	maxFormBytes   = 64 << 10
+	// maxNameLength is in characters, and applies to renaming only. receipt-manager has the same.
+	maxNameLength = 255
+	// requestTimeout must stay above the server's ReadTimeout, so that a slow upload can still be
+	// stored, and below its WriteTimeout, or the client gets no response.
+	requestTimeout = 2 * time.Minute
+)
+
+var corsPolicy = httpapi.CORSPolicy{
+	Origins: []string{"https://receipt-tracker.lan"},
+	Methods: "DELETE, GET, HEAD, OPTIONS, PATCH, POST",
+}
+
+// fileStore is the part of db.Store the API needs, so that tests can replace the database.
+type fileStore interface {
+	GetFile(ctx context.Context, ownerID, id int32) (db.File, error)
+	GetFiles(ctx context.Context, ownerID int32) ([]db.File, error)
+	InsertFile(ctx context.Context, file db.File) (int32, error)
+	// RenameFile returns db.ErrFileNotFound if the owner has no such file.
+	RenameFile(ctx context.Context, ownerID, id int32, name string) error
+	DeleteFile(ctx context.Context, ownerID, id int32) error
+}
+
+// contentStore is the part of objectStorage the API needs, so that tests can replace it.
+type contentStore interface {
+	Upload(ctx context.Context, name string, content []byte) error
+	Download(ctx context.Context, name string) (io.ReadCloser, int64, error)
+	Delete(ctx context.Context, name string) error
+}
+
+type api struct {
+	config  configuration
+	files   fileStore
+	content contentStore
+	tokens  authentication.TokenValidator
+}
+
+func newAPI(
+	config configuration, files fileStore, content contentStore, tokens authentication.TokenValidator,
+) http.Handler {
+	a := &api{config: config, files: files, content: content, tokens: tokens}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", a.root)
+	mux.HandleFunc("GET /file", a.authenticated(a.getFile))
+	mux.HandleFunc("POST /file", a.authenticated(a.postFile))
+	mux.HandleFunc("PATCH /file", a.authenticated(a.renameFile))
+	mux.HandleFunc("DELETE /file", a.authenticated(a.deleteFile))
+	mux.HandleFunc("GET /file/data", a.authenticated(a.getFileData))
+	mux.HandleFunc("GET /files/data/all", a.authenticated(a.getAllFileData))
+	mux.HandleFunc("/{$}", httpapi.MethodNotAllowed("GET, HEAD"))
+	mux.HandleFunc("/file", httpapi.MethodNotAllowed("DELETE, GET, HEAD, PATCH, POST"))
+	mux.HandleFunc("/file/data", httpapi.MethodNotAllowed("GET, HEAD"))
+	mux.HandleFunc("/files/data/all", httpapi.MethodNotAllowed("GET, HEAD"))
+	mux.HandleFunc("/", httpapi.NotFound)
+	handler := httpapi.StripRootPath(config.rootPath, mux)
+	return httpapi.CORS(corsPolicy, httpapi.WithTimeout(requestTimeout, handler))
+}
+
+// authenticated validates the bearer token and passes the id of its user to the handler. It runs
+// before the handler reads the body, so that only users can make the service hold an upload.
+func (a *api) authenticated(
+	next func(w http.ResponseWriter, r *http.Request, ownerID int32),
+) http.HandlerFunc {
+	return authentication.Require(a.tokens, writeError,
+		func(w http.ResponseWriter, r *http.Request, userID string) {
+			ownerID, err := strconv.ParseInt(userID, 10, 32)
+			if err != nil {
+				internalError(w, "The token's user id is not an integer", err)
+				return
+			}
+			next(w, r, int32(ownerID))
+		})
+}
+
+func (a *api) root(w http.ResponseWriter, _ *http.Request) {
+	httpapi.WriteJSON(w, http.StatusOK, map[string]string{
+		"version":   a.config.version,
+		"root_path": a.config.rootPath,
+	})
+}
+
+func (a *api) getFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
+	file, ok := a.lookUp(w, r, ownerID, http.StatusNotFound)
+	if !ok {
+		return
+	}
+	content, size, err := a.content.Download(r.Context(), file.UUID)
+	if err != nil {
+		internalError(w, "Downloading a file failed", err, "id", file.ID, "uuid", file.UUID)
+		return
+	}
+	defer content.Close()
+
+	header := w.Header()
+	header.Set("Content-Type", defaultContentType)
+	// FormatMediaType quotes or encodes the name, which is whatever the uploader chose.
+	header.Set("Content-Disposition",
+		mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
+	header.Set("Content-Length", strconv.FormatInt(size, 10))
+	if r.Method == http.MethodHead {
+		return
+	}
+	// The status is already sent. A short body breaks the connection, so the client notices.
+	if _, err := io.Copy(w, content); err != nil {
+		slog.Error("Sending a file failed", "error", err, "id", file.ID, "uuid", file.UUID)
+	}
+}
+
+func (a *api) getFileData(w http.ResponseWriter, r *http.Request, ownerID int32) {
+	if file, ok := a.lookUp(w, r, ownerID, http.StatusNotFound); ok {
+		httpapi.WriteJSON(w, http.StatusOK, newFileData(file))
+	}
+}
+
+func (a *api) getAllFileData(w http.ResponseWriter, r *http.Request, ownerID int32) {
+	files, err := a.files.GetFiles(r.Context(), ownerID)
+	if err != nil {
+		internalError(w, "Listing files failed", err)
+		return
+	}
+	data := make([]fileData, 0, len(files))
+	for _, file := range files {
+		data = append(data, newFileData(file))
+	}
+	httpapi.WriteJSON(w, http.StatusOK, data)
+}
+
+func (a *api) postFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
+	content, err := readUpload(r)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "File is too large.")
+			return
+		}
+		httpapi.WriteJSON(w, http.StatusBadRequest,
+			map[string]string{"detail": "There was an error parsing the body"})
+		return
+	}
+
+	query := r.URL.Query()
+	var invalid []httpapi.InvalidField
+	if !query.Has("name") {
+		invalid = append(invalid, httpapi.MissingField("query", "name"))
+	}
+	name := httpapi.LastValue(query, "name")
+	if content == nil {
+		invalid = append(invalid, httpapi.MissingField("body", "file_obj"))
+	}
+	if invalid != nil {
+		httpapi.WriteInvalid(w, invalid...)
+		return
+	}
+	// Postgres cannot store either of these. Find out before the content is stored.
+	if strings.ContainsRune(name, 0) {
+		writeError(w, http.StatusBadRequest, "File name must not contain a null character.")
+		return
+	}
+	name = strings.ToValidUTF8(name, "\uFFFD")
+	fileType, ok := detectType(content)
+	if !ok {
+		writeError(w, http.StatusUnsupportedMediaType, "Only pictures and PDF files can be stored.")
+		return
+	}
+
+	file := db.File{
+		OwnerID: ownerID,
+		Name:    name,
+		Size:    int32(len(content)), // maxUploadBytes keeps it in range.
+		UUID:    newUUID(),
+		Type:    fileType,
+	}
+	if err := a.content.Upload(r.Context(), file.UUID, content); err != nil {
+		internalError(w, "Uploading a file failed", err, "uuid", file.UUID)
+		return
+	}
+	// If this fails, the object stays behind. Removing it is not safe: the row may have been
+	// stored even though the answer was lost, and would then point to nothing.
+	id, err := a.files.InsertFile(r.Context(), file)
+	if err != nil {
+		internalError(w, "Inserting file metadata failed, leaving its object", err, "uuid", file.UUID)
+		return
+	}
+	slog.Info("File stored", "id", id, "uuid", file.UUID, "size", file.Size)
+	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"result": "success", "id": id})
+}
+
+func (a *api) renameFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
+	id, problem := parseID(r.URL.Query(), "id")
+	if problem != nil {
+		httpapi.WriteInvalid(w, *problem)
+		return
+	}
+	if problem := httpapi.ParseForm(w, r, maxFormBytes); problem != nil {
+		writeError(w, problem.Status, problem.Message)
+		return
+	}
+	name := strings.TrimSpace(httpapi.LastValue(r.PostForm, "name"))
+	switch {
+	case name == "":
+		httpapi.WriteInvalid(w, httpapi.MissingField("body", "name"))
+		return
+	case !utf8.ValidString(name) || strings.ContainsRune(name, 0):
+		writeError(w, http.StatusBadRequest, "File name contains characters that cannot be stored.")
+		return
+	case utf8.RuneCountInString(name) > maxNameLength:
+		writeError(w, http.StatusBadRequest,
+			fmt.Sprintf("File name must not be longer than %d characters.", maxNameLength))
+		return
+	}
+	err := a.files.RenameFile(r.Context(), ownerID, id, name)
+	if errors.Is(err, db.ErrFileNotFound) {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("File with id %d not found.", id))
+		return
+	}
+	if err != nil {
+		internalError(w, "Renaming a file failed", err, "id", id)
+		return
+	}
+	slog.Info("File renamed", "id", id)
+	httpapi.WriteJSON(w, http.StatusOK, map[string]string{"result": "success"})
+}
+
+func (a *api) deleteFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
+	// Clients have always been sent 200 when there is no such file.
+	file, ok := a.lookUp(w, r, ownerID, http.StatusOK)
+	if !ok {
+		return
+	}
+	// The object goes first: if a step fails, the metadata is still there to try again with.
+	if err := a.content.Delete(r.Context(), file.UUID); err != nil {
+		internalError(w, "Deleting a file failed", err, "id", file.ID, "uuid", file.UUID)
+		return
+	}
+	if err := a.files.DeleteFile(r.Context(), ownerID, file.ID); err != nil {
+		internalError(w, "Deleting file metadata failed", err, "id", file.ID, "uuid", file.UUID)
+		return
+	}
+	slog.Info("File deleted", "id", file.ID, "uuid", file.UUID)
+	httpapi.WriteJSON(w, http.StatusOK,
+		map[string]string{"result": "success", "message": "File deleted successfully"})
+}
+
+// lookUp finds the owner's file that the id parameter names. Another user's file is treated as one
+// that does not exist. If it cannot, it writes the response and
+// returns false.
+func (a *api) lookUp(
+	w http.ResponseWriter, r *http.Request, ownerID int32, missingStatus int,
+) (db.File, bool) {
+	id, problem := parseID(r.URL.Query(), "id")
+	if problem != nil {
+		httpapi.WriteInvalid(w, *problem)
+		return db.File{}, false
+	}
+	file, err := a.files.GetFile(r.Context(), ownerID, id)
+	if errors.Is(err, db.ErrFileNotFound) {
+		writeError(w, missingStatus, fmt.Sprintf("File with id %d not found.", id))
+		return db.File{}, false
+	}
+	if err != nil {
+		internalError(w, "Looking up a file failed", err, "id", id)
+		return db.File{}, false
+	}
+	return file, true
+}
+
+// readUpload returns the content of the file_obj part, or nil if there is none. It reads the
+// parts itself because ParseMultipartForm writes large files to a temporary folder, which the
+// container image does not have.
+func readUpload(r *http.Request) ([]byte, error) {
+	reader, err := r.MultipartReader()
+	if errors.Is(err, http.ErrNotMultipart) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var content []byte
+	for {
+		// NextRawPart leaves the bytes as they were sent.
+		part, err := reader.NextRawPart()
+		if errors.Is(err, io.EOF) {
+			return content, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if part.FormName() != "file_obj" {
+			continue
+		}
+		if content, err = io.ReadAll(part); err != nil {
+			return nil, err
+		}
+		// This is what a browser sends when no file was selected.
+		if len(content) == 0 && part.FileName() == "" {
+			content = nil
+		}
+	}
+}
+
+// fileData is the metadata as clients see it.
+type fileData struct {
+	ID        int32   `json:"id"`
+	OwnerID   int32   `json:"owner_id"`
+	Name      string  `json:"name"`
+	Size      int32   `json:"size"`
+	UUID      string  `json:"uuid"`
+	Type      string  `json:"type"`
+	CreatedAt *string `json:"created_at"`
+}
+
+func newFileData(file db.File) fileData {
+	data := fileData{
+		ID:      file.ID,
+		OwnerID: file.OwnerID,
+		Name:    file.Name,
+		Size:    file.Size,
+		UUID:    file.UUID,
+		Type:    file.Type,
+	}
+	if file.CreatedAt != nil {
+		// As in Pydantic: six decimals, or none for a whole second.
+		layout := "2006-01-02T15:04:05.000000Z07:00"
+		if file.CreatedAt.Nanosecond() == 0 {
+			layout = time.RFC3339
+		}
+		createdAt := file.CreatedAt.UTC().Format(layout)
+		data.CreatedAt = &createdAt
+	}
+	return data
+}
+
+// newUUID returns a random (version 4) UUID.
+func newUUID() string {
+	var b [16]byte
+	rand.Read(b[:]) // Never returns an error.
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+// parseID reads a query parameter that is stored in a Postgres INTEGER.
+func parseID(query url.Values, name string) (int32, *httpapi.InvalidField) {
+	if !query.Has(name) {
+		field := httpapi.MissingField("query", name)
+		return 0, &field
+	}
+	value := httpapi.LastValue(query, name)
+	// When out of range, ParseInt returns the nearest limit, so the sign is still right.
+	id, err := strconv.ParseInt(strings.TrimSpace(value), 10, 32)
+	field := httpapi.InvalidField{Loc: []string{"query", name}, Input: value}
+	switch {
+	case err == nil:
+		return int32(id), nil
+	case !errors.Is(err, strconv.ErrRange):
+		field.Type = "int_parsing"
+		field.Msg = "Input should be a valid integer, unable to parse string as an integer"
+	case id > 0:
+		field.Type = "less_than_equal"
+		field.Msg = fmt.Sprintf("Input should be less than or equal to %d", math.MaxInt32)
+	default:
+		field.Type = "greater_than_equal"
+		field.Msg = fmt.Sprintf("Input should be greater than or equal to %d", math.MinInt32)
+	}
+	return 0, &field
+}
+
+// internalError logs the cause and keeps it out of the response.
+func internalError(w http.ResponseWriter, message string, err error, details ...any) {
+	slog.Error(message, append([]any{"error", err}, details...)...)
+	writeError(w, http.StatusInternalServerError, "Internal server error.")
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	httpapi.WriteJSON(w, status, map[string]string{"result": "error", "message": message})
+}

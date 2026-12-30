@@ -1,9 +1,0 @@
-black
-mypy
-isort
-autoflake8
-
-types-requests
-types-python-jose
-types-sqlalchemy
-types-PyYAML

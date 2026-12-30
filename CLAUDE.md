@@ -15,12 +15,12 @@ The deadlines are what set this apart from plain file storage. Each user sees on
 
 Development stopped in 2025 and is being resumed with AI assistance.
 
-- **Built:** registration, login, creating and listing receipts, file storage as a standalone service.
-- **Not built:** attaching files to receipts (nothing calls file-vault), viewing, editing or deleting a receipt, showing expiry dates in the UI, reminders, automated tests.
+- **Built:** registration, login, creating and listing receipts with the time left on their deadlines, editing receipts, attaching photos and PDFs to receipts, opening, renaming and removing them.
+- **Not built:** viewing a single receipt, deleting a receipt, reminders, frontend tests.
 
 ## Architecture
 
-FastAPI microservices (Python), a Vue 3 + Vite frontend, Postgres, RustFS and Valkey. `README.md` has the full port, environment variable and endpoint tables. Each component has a skill in `.claude/skills/` saying what it does and why; update it when that changes.
+Go microservices, a Vue 3 + Vite frontend, Postgres, RustFS and Valkey. `README.md` has the full port, environment variable and endpoint tables. Each component has a skill in `.claude/skills/` saying what it does and why; update it when that changes.
 
 | Path | Role |
 |---|---|
@@ -28,28 +28,29 @@ FastAPI microservices (Python), a Vue 3 + Vite frontend, Postgres, RustFS and Va
 | `src/services/user-manager` | User accounts |
 | `src/services/receipt-manager` | Receipt metadata; the core domain |
 | `src/services/file-vault` | File bytes in RustFS, file metadata in Postgres |
+| `src/services/config-store` | System settings and each user's settings |
 | `src/services/gateway` | Routes `/{service}/...` between services |
 | `src/services/landing-page` | The whole web UI, despite the name |
-| `src/common` | Shared package: auth, cache, database engine |
+| `src/common` | Go libraries the services share: environment variables, token validation, HTTP helpers, Postgres setup, startup and shutdown |
 | `deploy/local`, `deploy/helm` | Local nginx and gateway config; Kubernetes chart |
 
 - Browser traffic goes through nginx (`/api/<service>/...`) straight to each service. The gateway carries only service-to-service calls. The README diagram is wrong on this.
 - Each service with a database owns a separate Postgres database. Never read another service's database; call its API.
-- Protected endpoints take the token through `common.authentication.oauth2_scheme`, then call `validate_token`, which introspects it through the gateway. Take the owner from the validated token, never from request input.
-- Tables are made with `create_all` at startup. There are no migrations, so changing a model does not alter an existing table.
+- Protected endpoints introspect the bearer token through the gateway before doing anything else; `src/common/authentication` does this for every service. Take the owner from the validated token, never from request input.
+- Settings belong in config-store, and other services ask it for them. System settings come from `config.yaml`. Environment variables are only for what a service needs before it can ask (addresses, ports, database access) and for secrets, which must never go in config-store.
+- Tables are made at startup (`CREATE TABLE IF NOT EXISTS`). There are no migrations, so changing a definition does not alter an existing table.
 
 ## Commands
 
 ```bash
-make install             # Python dependencies, plus src/common as editable
+make install             # download the Go modules
 make ensure-environment  # start Postgres, RustFS and Valkey in Docker
 make run-solution        # start everything in the background; UI on http://localhost:8080
 make run-receipt-manager # one service (same pattern for the others)
-make cleanup             # stops the Python services and DELETES the containers and all local data in them
-pre-commit run --all-files
+make cleanup             # stops the backend services and DELETES the containers and all local data in them
 ```
 
-Logs go to `logs/<service>.log`. `make run-solution` restarts whatever is already running and keeps the data; `make close-services` stops only the Python services.
+Logs go to `logs/<service>.log`. `make run-solution` restarts whatever is already running and keeps the data; `make close-services` stops only the backend services.
 
 ## Change workflow
 
@@ -65,9 +66,9 @@ End with one line per agent: its verdict, or why it was skipped.
 
 ## Conventions
 
-- Backend services share a layout: `main.py` (startup), `api.py` (routes), `configuration.py` (environment variables), `db/queries.py`, `db/tables/`. Follow it.
-- Black with line length 100, isort with the black profile, type hints throughout. CI also runs mypy.
-- Put code in `src/common` only when more than one service needs it.
+- Backend services are written in Go, each its own module, and share a layout under `src/`: `main.go` (startup), `api.go` (routes), `configuration.go` (environment variables), `db/connection.go`, `db/queries.go`, `db/tables.go`. Follow it.
+- `gofmt` and `go vet` must be clean. Prefer the standard library, and commit `go.mod` and `go.sum`. Tests live in `_test.go` files beside the code.
+- Code that several services need goes in the `common` module in `src/common`, which they use through a `replace` in `go.mod`. Services never import each other and otherwise share only HTTP APIs. After changing `common`, test every service. A service that validates tokens must use `common/authentication`.
 
 ## Known problems
 
@@ -75,20 +76,11 @@ Found by reading the code, except those marked (tested). Delete entries as they 
 
 Security:
 - `GET /user/{username}` is unauthenticated, returns the password hash, and is reachable through nginx.
-- The JWT payload contains the password hash, and tokens are written to the logs.
-- file-vault has no authentication and trusts the `owner_id` it is given.
+- file-vault holds each upload in memory (up to 50 MiB) without limiting how many run at once, and users have no storage quota. Anyone can register, so fix this before opening the app to the internet.
 
 Functional:
-- Python dependencies other than `sqlmodel` are not pinned, so a new release can break a service.
-- The gateway decodes request bodies as UTF-8, which breaks binary uploads.
-- Local nginx has no file-vault route.
 - CI builds images only on `main`, but the default branch is `initial`. The workflows also reference `Dockerfile` while the files are named `dockerfile`.
-- The backend dockerfiles never install `src/common`, which every backend service except the gateway imports, so those images cannot start.
 
 Helm chart:
-- The receipt-manager ConfigMap uses user-manager's values, including its database, and has no `GATEWAY_URL`.
-- `GATEWAY_URL` has no `http://`, which `requests` needs.
-- The gateway gets neither `SERVICES_FILE_PATH` nor `PORT`, so it looks for the wrong file and listens on 8000 instead of 8080.
-- The database name `user-manager` is not quoted in `CREATE DATABASE`, so the hyphen is a syntax error.
 - The signing key is regenerated on every upgrade.
 - No workflow builds the landing-page image.

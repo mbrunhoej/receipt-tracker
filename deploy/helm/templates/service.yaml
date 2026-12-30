@@ -69,6 +69,23 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  name: {{ .Release.Name }}-config-store
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-config-store
+spec:
+  selector:
+    app.kubernetes.io/name: {{ .Release.Name }}-config-store
+  type: {{ .Values.config_store.service.type }}
+  ports:
+    - protocol: TCP
+      port: {{ .Values.config_store.service.port }}
+      targetPort: 8080
+      nodePort: {{ .Values.config_store.service.nodePort }}
+---
+apiVersion: v1
+kind: Service
+metadata:
   name: {{ .Release.Name }}-gateway
   namespace: {{ .Release.Namespace }}
   labels:

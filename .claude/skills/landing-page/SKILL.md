@@ -5,20 +5,30 @@ description: What the landing-page frontend does and why. Use when working in sr
 
 # landing-page
 
-**What:** The whole web app, despite the name: registration, login, and the home page where receipts are added and listed. Vue 3, Vue Router and Vite. Served on port 8180 locally, and reached through nginx at http://localhost:8080.
+**What:** The whole web app, despite the name: registration, login, and the home page where receipts are added, edited, searched and listed with the time left on their deadlines. TypeScript, Vue 3, Vue Router, Tailwind CSS and Vite. Served on port 8180 locally, and reached through nginx at http://localhost:8080.
 
-**Why:** It is the only way a person uses the system. It holds no business rules; it calls the backend services.
+**Why:** It is the only way a person uses the system. The backend services have the final say on every rule; the forms repeat some of them only to give quicker answers.
 
 ## How it works
 
-- Routes: `/` checks the token and redirects, then `/login`, `/register`, `/home`. `/about` is empty.
-- `Home.vue` combines the widgets in `components/functions/`: `AddReceipt`, `ReceiptList`, `SignOut`.
-- Requests go to relative URLs such as `api/receipt-manager/receipts`, so the app needs nginx in front of it. Under `npm run dev` those calls fail, because Vite has no proxy configured.
-- The token is kept in a `token` cookie that JavaScript reads, and is sent as a Bearer header.
+- `src/views/` has the pages: `/login`, `/register`, `/home`. Every other path goes to `/home`, and `/home` goes to `/login` without a token. The router only checks that a token exists; when receipt-manager rejects it with 401, `HomeView` clears it and goes to `/login`.
+- `src/api.ts` makes all requests and turns failures into an `ApiError` whose message can be shown. The services use different error shapes, which it hides.
+- `src/session.ts` keeps the token in a `token` cookie that JavaScript reads. It is sent as a Bearer header.
+- `src/deadlines.ts` works out the status of a deadline. The date is the last valid day in the user's own calendar, and "ending soon" means 30 days or less.
+- `HomeView` loads all receipts at once, so that search, filters, sorting and "show more" cover every receipt.
+- A new receipt in `AddReceiptDialog` starts with today as its purchase date, which the user can change or clear. The purchase date fills in both deadlines from the user's settings, until the user changes or clears a deadline. `SettingsDialog` changes the periods.
+- Files are uploaded to file-vault and then attached through receipt-manager, after the receipt itself is saved. If a file fails, the receipt stays and the user is told to edit it to try again.
+- `AddReceiptDialog.vue` also edits a receipt. Files are renamed and deleted only on saving, so cancelling changes nothing. Files can also be renamed before they are uploaded, when adding a receipt too; `FileRow.vue` is the row for both. `src/fileNames.ts` keeps a known file extension out of the name being edited and adds it back. The dates of a stored receipt are never filled in automatically.
+- `ReceiptFiles.vue` opens attachments. They need the token, so they are fetched, not linked to. Pictures show in a dialog through a `blob:` address; everything else is saved. Never open a file as a page: it would run with the app's rights.
+- The image serves the built app with nginx on port 8080. `nginx.conf` returns the app for router paths, keeps `index.html` out of the cache, and sets a Content-Security-Policy that allows only the app's own files and `blob:` pictures.
 
 ## Rules
 
-- The components use Tailwind class names, but Tailwind is not installed, so they have no effect. Install it or replace them before doing visual work.
-- The `VITE_*` variables in `deploy/local/landing-page/env` are not used by any code.
-- `getCookie` is copied into several components. Move it to a shared module rather than copying it again.
+- API dates are midnight UTC. Take the date with `dateOnly`, never by reading them as a local `Date`, which shows the day before west of UTC.
+- Colours are defined once in `src/style.css`, each with a light and a dark value. Use those names (`text-muted`, `bg-paper`), not Tailwind's own palette.
+- Show a status in words, not only by colour. Do not use `alert()`; use `MessageBox`.
+- Fonts are bundled. Loading anything from another site is blocked by the Content-Security-Policy.
+- Commit `package-lock.json`; the image is built from it with `npm ci`.
+- `npm run dev` sends `/api` to the local nginx, so run `make run-solution` first.
 - The container builds the app into the image, so code changes need a rebuild: `make close-landing-page run-landing-page`.
+- The `VITE_*` variables in `deploy/local/landing-page/env` are not used by any code.

@@ -1,14 +1,18 @@
-# The Python services run side by side on this machine, so they reach each other on localhost.
+# The backend services run side by side on this machine, so they reach each other on localhost.
 export GATEWAY_URL ?= http://localhost:8000
 
-# Where the nginx container finds the Python services: this container's own address when
+# Where the nginx container finds the backend services: this container's own address when
 # running inside the dev container, otherwise the Docker host.
 SERVICES_HOST := $(shell if [ -f /.dockerenv ]; then hostname -i | cut -d' ' -f1; else echo host-gateway; fi)
 
 install:
-	pip install --upgrade pip
-	find . -name requirements.txt -exec pip install -r {} \;
-	pip install -e src/common
+	cd src/common && go mod download
+	cd src/services/gateway && go mod download
+	cd src/services/authorization-server && go mod download
+	cd src/services/config-store && go mod download
+	cd src/services/file-vault && go mod download
+	cd src/services/receipt-manager && go mod download
+	cd src/services/user-manager && go mod download
 
 ensure-logs-directory:
 	mkdir -p logs
@@ -100,10 +104,20 @@ close-cache:
 		docker rm receipt-tracker-valkey; \
 	fi
 
-run-gateway:
-	@cd src/services/gateway; \
-		export SERVICES_FILE_PATH=../../../deploy/local/gateway/services.yaml; \
-		python src/main.py 2>&1
+ensure-go:
+	@command -v go >/dev/null || { \
+		echo "Go is not installed. Rebuild the dev container, or install the version in the go.mod files."; \
+		exit 1; \
+	}
+
+build-gateway: ensure-go
+	@cd src/services/gateway && go build -o bin/gateway ./src
+
+# close-services finds the process by this exact command line.
+run-gateway: build-gateway
+	@cd src/services/gateway && \
+		export SERVICES_FILE_PATH=../../../deploy/local/gateway/services.yaml && \
+		exec bin/gateway 2>&1
 
 run-landing-page:
 	@cd src/services/landing-page && \
@@ -143,26 +157,53 @@ close-reverse-proxy:
 		docker rm receipt-tracker-nginx; \
 	fi
 
-run-file-vault:
-	@cd src/services/file-vault; \
-		python src/main.py 2>&1
+build-file-vault: ensure-go
+	@cd src/services/file-vault && go build -o bin/file-vault ./src
 
-run-authorization-server:
-	@cd src/services/authorization-server; \
-		python src/main.py 2>&1
+# close-services finds the process by this exact command line.
+run-file-vault: build-file-vault
+	@cd src/services/file-vault && \
+		exec bin/file-vault 2>&1
 
-run-receipt-manager:
-	@cd src/services/receipt-manager; \
-		python src/main.py 2>&1
+build-authorization-server: ensure-go
+	@cd src/services/authorization-server && go build -o bin/authorization-server ./src
 
-run-user-manager:
-	@cd src/services/user-manager; \
-		python src/main.py 2>&1
+# close-services finds the process by this exact command line.
+run-authorization-server: build-authorization-server
+	@cd src/services/authorization-server && \
+		exec bin/authorization-server 2>&1
 
+build-config-store: ensure-go
+	@cd src/services/config-store && go build -o bin/config-store ./src
+
+# close-services finds the process by this exact command line.
+run-config-store: build-config-store
+	@cd src/services/config-store && \
+		exec bin/config-store 2>&1
+
+build-receipt-manager: ensure-go
+	@cd src/services/receipt-manager && go build -o bin/receipt-manager ./src
+
+# close-services finds the process by this exact command line.
+run-receipt-manager: build-receipt-manager
+	@cd src/services/receipt-manager && \
+		exec bin/receipt-manager 2>&1
+
+build-user-manager: ensure-go
+	@cd src/services/user-manager && go build -o bin/user-manager ./src
+
+# close-services finds the process by this exact command line.
+run-user-manager: build-user-manager
+	@cd src/services/user-manager && \
+		exec bin/user-manager 2>&1
+
+# The services are built first, so that a build error shows here and not only in their logs.
 run-solution:
+	@make build-gateway build-config-store build-authorization-server build-file-vault build-receipt-manager build-user-manager
 	@make ensure-environment
 	@make close-services close-reverse-proxy close-landing-page
 	@make run-gateway > logs/gateway.log 2>&1 </dev/null &
+	@make run-config-store > logs/config-store.log 2>&1 </dev/null &
 	@make run-file-vault > logs/file-vault.log 2>&1 </dev/null &
 	@make run-authorization-server > logs/authorization-server.log 2>&1 </dev/null &
 	@make run-receipt-manager > logs/receipt-manager.log 2>&1 </dev/null &
@@ -176,11 +217,12 @@ wait-for-solution:
 	@echo "Waiting for the services..."; \
 	attempts=0; failed=""; \
 	for target in \
-		gateway=http://python-services:8000/docs \
-		file-vault=http://python-services:8002/docs \
-		authorization-server=http://127.0.0.1/api/authorization-server/docs \
-		user-manager=http://127.0.0.1/api/user-manager/docs \
-		receipt-manager=http://127.0.0.1/api/receipt-manager/docs \
+		gateway=http://python-services:8000/ \
+		config-store=http://127.0.0.1/api/config-store/ \
+		file-vault=http://127.0.0.1/api/file-vault/ \
+		authorization-server=http://127.0.0.1/api/authorization-server/ \
+		user-manager=http://127.0.0.1/api/user-manager/ \
+		receipt-manager=http://127.0.0.1/api/receipt-manager/ \
 		landing-page=http://127.0.0.1/; do \
 		name=$${target%%=*}; url=$${target#*=}; \
 		until docker exec receipt-tracker-nginx wget -q -T 5 -O /dev/null "$$url" 2>/dev/null; do \
@@ -197,19 +239,23 @@ wait-for-solution:
 	if [ "$$failed" ]; then exit 1; fi; \
 	echo "Receipt Tracker is running on http://localhost:8080"
 
-# Stops only python processes started from this project's src/services folder.
+# Stops only the backend services started from this project's src/services folder.
 close-services:
 	@pids=""; \
-	for pid in $$(pgrep -f '^python src/main.py$$'); do \
+	for pid in $$(pgrep -f '^(bin/gateway|bin/config-store|bin/authorization-server|bin/file-vault|bin/receipt-manager|bin/user-manager)$$'); do \
 		case "$$(readlink /proc/$$pid/cwd)" in \
 			$(CURDIR)/src/services/*) pids="$$pids $$pid";; \
 		esac; \
 	done; \
 	if [ -n "$$pids" ]; then \
-		echo "Stopping Python services..."; \
+		echo "Stopping backend services..."; \
 		kill $$pids; \
 		for i in $$(seq 10); do \
-			kill -0 $$pids 2>/dev/null || break; \
+			running=""; \
+			for pid in $$pids; do \
+				if kill -0 $$pid 2>/dev/null; then running=yes; fi; \
+			done; \
+			if [ -z "$$running" ]; then break; fi; \
 			sleep 1; \
 		done; \
 	fi

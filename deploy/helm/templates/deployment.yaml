@@ -79,9 +79,6 @@ spec:
         {{- if eq .Values.file_vault.database.credentials.existingSecretName "" }}
         - secretRef:
             name: file-vault-postgresql
-            keys:
-            - USERNAME
-            - PASSWORD
         {{- else }}
         - secretRef:
             name: {{ .Values.file_vault.database.credentials.existingSecretName }}
@@ -181,6 +178,66 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  name: {{ .Release.Name }}-config-store
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-config-store
+spec:
+  replicas: {{ .Values.config_store.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Release.Name }}-config-store
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ .Release.Name }}-config-store
+      annotations:
+        # The file is read only at startup, so new values must restart the pods.
+        checksum/config: {{ include "receipt-tracker.config" . | sha256sum }}
+    spec:
+      containers:
+      - name: config-store
+        image: {{ .Values.config_store.image.registry }}/{{ .Values.config_store.image.name }}:{{ .Values.config_store.image.tag }}
+        imagePullPolicy: {{ .Values.config_store.image.pullPolicy }}
+        ports:
+        - containerPort: {{ .Values.config_store.service.port }}
+        #readinessProbe:
+        #  httpGet:
+        #    path: /
+        #    port: 8080
+        #  initialDelaySeconds: 5
+        #  periodSeconds: 10
+        #  successThreshold: 1
+        #  failureThreshold: 3
+        envFrom:
+        - configMapRef:
+            name: {{ .Release.Name }}-config-store
+        {{- if eq .Values.config_store.database.credentials.existingSecretName "" }}
+        - secretRef:
+            name: config-store-postgresql
+        {{- else }}
+        - secretRef:
+            name: {{ .Values.config_store.database.credentials.existingSecretName }}
+        {{- end }}
+        env:
+        - name: CONFIG_FILE_PATH
+          value: /config.yaml
+        volumeMounts:
+        - name: config
+          mountPath: /config.yaml
+          subPath: config.yaml
+          readOnly: true
+      volumes:
+      - name: config
+        configMap:
+          name: {{ .Release.Name }}-config-store-config
+          items:
+            - key: config.yaml
+              path: config.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
   name: {{ .Release.Name }}-gateway
   namespace: {{ .Release.Namespace }}
   labels:
@@ -194,6 +251,9 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: {{ .Release.Name }}-gateway
+      annotations:
+        # The services file is read only at startup, so a new route must restart the pods.
+        checksum/config: {{ include (print $.Template.BasePath "/configMap.yaml") . | sha256sum }}
     spec:
       containers:
       - name: gateway
@@ -209,6 +269,11 @@ spec:
         #  periodSeconds: 10
         #  successThreshold: 1
         #  failureThreshold: 3
+        env:
+        - name: PORT
+          value: "8080"
+        - name: SERVICES_FILE_PATH
+          value: /services.yaml
         volumeMounts:
         - name: services
           mountPath: /services.yaml
