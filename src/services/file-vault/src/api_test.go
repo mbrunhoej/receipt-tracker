@@ -53,11 +53,14 @@ type fakeBackend struct {
 	errs      map[string]error // By method name.
 	// download, if set, replaces the content and announced size of every object.
 	download func() (io.ReadCloser, int64)
+	quota    int64
+	usages   []int32 // The owners whose usage was read. Not in calls, which are about files.
 }
 
 func newBackend(files ...db.File) *fakeBackend {
 	b := &fakeBackend{
 		files: files, objects: map[string][]byte{}, nextID: 42, errs: map[string]error{},
+		quota: 500 << 20,
 	}
 	for _, file := range files {
 		b.objects[file.UUID] = []byte(testContent)
@@ -98,6 +101,26 @@ func (b *fakeBackend) GetFiles(ctx context.Context, ownerID int32) ([]db.File, e
 	}
 	return slices.DeleteFunc(slices.Clone(b.files),
 		func(file db.File) bool { return file.OwnerID != ownerID }), nil
+}
+
+// StorageQuota replaces config-store.
+func (b *fakeBackend) StorageQuota(context.Context) (int64, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.quota, b.errs["StorageQuota"]
+}
+
+func (b *fakeBackend) GetUsage(_ context.Context, ownerID int32) (int64, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.usages = append(b.usages, ownerID)
+	var used int64
+	for _, file := range b.files {
+		if file.OwnerID == ownerID {
+			used += db.CountedSize(int64(file.Size))
+		}
+	}
+	return used, b.errs["GetUsage"]
 }
 
 func (b *fakeBackend) InsertFile(ctx context.Context, file db.File) (int32, error) {
@@ -205,7 +228,7 @@ func newHandler(b *fakeBackend) http.Handler {
 }
 
 func newHandlerWith(b *fakeBackend, tokens authentication.TokenValidator) http.Handler {
-	return newAPI(configuration{rootPath: "/api/file-vault", version: "1.2.3"}, b, b, tokens)
+	return newAPI(configuration{rootPath: "/api/file-vault", version: "1.2.3"}, b, b, tokens, b)
 }
 
 func newServer(t *testing.T, b *fakeBackend) *httptest.Server {

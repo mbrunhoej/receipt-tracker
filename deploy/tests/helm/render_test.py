@@ -3,9 +3,13 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
+import tempfile
+import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit
 
 import yaml
@@ -28,6 +32,13 @@ METRICS = "metrics.serviceMonitor."
 MONITORED = [METRICS + "enabled=true"]
 NO_PUSH = "rustfs.config.rustfs.obs_endpoint.enabled=false"
 DASHBOARDS = "metrics.dashboards."
+SIGNING = "authorization_server.hashingKey."
+# Helm replaces lists, so these need the name again.
+HTTPS = ["route.parentRefs[0].name=lan", "route.parentRefs[0].namespace=envoy-gateway-system",
+         "route.parentRefs[0].sectionName=https"]
+REDIRECT = "route.httpsRedirect."
+TO_HTTPS = [REDIRECT + "enabled=true", REDIRECT + "parentRefs[0].name=lan",
+            REDIRECT + "parentRefs[0].namespace=envoy-gateway-system"]
 OWN_KEYS = ["rustfs.secret.generate=false", "rustfs.secret.existingSecret="]
 
 
@@ -65,7 +76,7 @@ RENDERS = {
     "no credentials": ("rt", EXT),
     "only access key": ("rt", EXT + KEYS[:1]),
     "only secret key": ("rt", EXT + KEYS[1:]),
-    "external database": ("rt", [NO_POSTGRES,
+    "external database": ("rt", [NO_POSTGRES, LOGIN[1] + "secret",
                                  "file_vault.database.address=db.example.com"]),
     "external database login": ("rt", [NO_POSTGRES, LOGIN[0], LOGIN[1] + "secret"]),
     "login": ("rt", [LOGIN[0], LOGIN[1] + "p@ss:/?#%"]),
@@ -104,6 +115,31 @@ RENDERS = {
     "no cache exporter": ("rt", ["valkey.metrics.enabled=false"]),
     # null, because --set turns {} into a list with an empty string.
     "no collector": ("rt", [NO_PUSH, "rustfs.extraContainers=null"]),
+    "own service key": ("rt", ["service_key.existingSecretName=my-key", "service_key.existingSecretKey=key"]),
+    "own service key, default name": ("rt", ["service_key.existingSecretName=my-key"]),
+    "no proxies": ("rt", ["trusted_proxies=0"]),
+    "two proxies": ("rt", ["trusted_proxies=2"]),
+    "quota": ("rt", ["storage_quota_mib=2000000"]),
+    "no quota": ("rt", ["storage_quota_mib=0"]),
+    "many accounts": ("rt", ["max_accounts=2000000"]),
+    "no accounts": ("rt", ["max_accounts=0"]),
+    "external database without password": ("rt", [NO_POSTGRES]),
+    "external database with secrets": ("rt", [NO_POSTGRES] + [
+        f"{service.replace('-', '_')}.database.credentials.existingSecretName=my-db" for service in SERVICES]),
+    "own signing key": ("rt", [SIGNING + "generate=false", SIGNING + "existingSecretName=my-signing",
+                               SIGNING + "secretKey=key"]),
+    "no signing key": ("rt", [SIGNING + "generate=false", SIGNING + "existingSecretName="]),
+    "file timeout": ("rt", ["route.fileVaultTimeout=10m"]),
+    "no file timeout": ("rt", ["route.fileVaultTimeout="]),
+    "redirect": ("rt", TO_HTTPS + HTTPS + [REDIRECT + "parentRefs[0].sectionName=http", "route.host=r.example.com"]),
+    "redirect extra hosts": ("rt", TO_HTTPS + HTTPS + [REDIRECT + "parentRefs[0].sectionName=http",
+                                                      "route.extraHosts={a.example.com}"]),
+    "redirect without gateway": ("rt", HTTPS + TO_HTTPS[:1]),
+    "redirect without listener": ("rt", TO_HTTPS + HTTPS),
+    "redirect but app on all listeners": ("rt", TO_HTTPS + [REDIRECT + "parentRefs[0].sectionName=http"]),
+    "redirect to itself": ("rt", TO_HTTPS + HTTPS + [REDIRECT + "parentRefs[0].sectionName=https"]),
+    "redirect without route": ("rt", TO_HTTPS + HTTPS + [REDIRECT + "parentRefs[0].sectionName=http",
+                                                 "route.enabled=false"]),
 } | {
     f"dependencies {kind}": ("rt", [f"valkey.service.type={kind}", f"rustfs.service.type={kind}"])
     for kind in ("LoadBalancer", "NodePort")
@@ -268,6 +304,44 @@ def defined_metrics():
                         + re.findall(r"# TYPE (\w+) (counter|gauge|histogram)", text))
 
 
+class Cluster(BaseHTTPRequestHandler):
+    """The little of the Kubernetes API that lookup needs. The names after /at/ in the address are its content."""
+    secrets = {
+        "old": {"rt-postgresql": {"POSTGRES_USER": "postgres", "POSTGRES_PASSWORD": "postgres"},
+                "rt-service-key": {"SERVICE_KEY": "kept-service-key"}, "authorization-server": {"HASHING_KEY": "123"}},
+        "volume": {}, "empty": {}}
+
+    def do_GET(self):
+        _, _, state, path = self.path.split("?")[0].split("/", 3)
+        kind, name = path.split("/")[-2:] if "/" in path else ("", path)
+        found = None
+        if path == "version":
+            found = {"major": "1", "minor": "33", "gitVersion": "v1.33.0"}
+        elif path == "api":
+            found = {"kind": "APIVersions", "versions": ["v1"]}
+        elif path == "apis":
+            found = {"kind": "APIGroupList", "apiVersion": "v1", "groups": []}
+        elif path == "api/v1":
+            found = {"kind": "APIResourceList", "groupVersion": "v1", "resources": [
+                {"name": name, "singularName": "", "namespaced": True, "kind": kind, "verbs": ["get"]}
+                for name, kind in (("secrets", "Secret"), ("persistentvolumeclaims", "PersistentVolumeClaim"))]}
+        elif kind == "secrets" and name in self.secrets[state]:
+            found = {"kind": "Secret", "apiVersion": "v1", "metadata": {"name": name}, "data": {
+                key: base64.b64encode(value.encode()).decode() for key, value in self.secrets[state][name].items()}}
+        elif name == "postgres-data-rt-postgresql-0" and state != "empty":
+            found = {"kind": "PersistentVolumeClaim", "apiVersion": "v1", "metadata": {"name": name}}
+        body = json.dumps(found or {"kind": "Status", "apiVersion": "v1", "status": "Failure",
+                                    "reason": "NotFound", "code": 404}).encode()
+        self.send_response(200 if found else 404)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
 def helm(*args, values=()):
     command = [HELM, *args]
     for value in values:
@@ -280,6 +354,47 @@ RESULTS = {name: pool.submit(helm, "template", release, CHART, "-n", "shop", val
            for name, (release, values) in RENDERS.items()}
 LINTS = {name: pool.submit(helm, "lint", CHART, "-n", "shop", values=RENDERS[name][1])
          for name in ("default", "external")}
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Cluster)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def helm_in(state, values):
+    """Renders against the pretended cluster, never against a real one."""
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml") as file:
+        yaml.safe_dump({
+            "apiVersion": "v1", "kind": "Config", "current-context": "test", "users": [{"name": "test", "user": {}}],
+            "clusters": [{"name": "test", "cluster": {"server": f"http://127.0.0.1:{server.server_port}/at/{state}"}}],
+            "contexts": [{"name": "test", "context": {"cluster": "test", "user": "test"}}]}, file)
+        file.flush()
+        return helm("--kubeconfig", file.name, "template", "rt", CHART, "-n", "shop", "--dry-run=server",
+                    values=[METRICS + "enabled=false", *values])
+
+
+CLUSTERS = {
+    "upgrade": ("old", []),
+    "upgrade with a password": ("old", [LOGIN[1] + "chosen"]),
+    "volume without password": ("volume", []),
+    "volume and password": ("volume", [LOGIN[1] + "chosen"]),
+    "volume not used": ("volume", ["postgresql.persistence.enabled=false"]),
+    "first install": ("empty", []),
+}
+RESULTS |= {name: pool.submit(helm_in, state, values) for name, (state, values) in CLUSTERS.items()}
+
+
+def notes(*values):
+    """The text shown after installing. helm template leaves it out, so this renders it as a manifest."""
+    with tempfile.TemporaryDirectory() as folder:
+        chart = os.path.join(folder, "chart")
+        shutil.copytree(CHART, chart)
+        os.rename(os.path.join(chart, "templates/NOTES.txt"), os.path.join(chart, "notes"))
+        with open(os.path.join(chart, "templates/notes.yaml"), "w") as file:
+            file.write('text: {{ tpl (.Files.Get "notes") . | quote }}')
+        result = helm("template", "rt", chart, "--show-only", "templates/notes.yaml", values=values)
+    if result.returncode:
+        raise AssertionError(result.stderr)
+    [found] = [doc for doc in yaml.safe_load_all(result.stdout) if doc]
+    return found["text"]
 
 
 def containers(doc):
@@ -653,15 +768,25 @@ class ChartTest(unittest.TestCase):
                 self.assertEqual(spec.get("storageClassName"), claim[1])
 
     def test_tc24_services_and_server_share_credentials(self):
-        for name, expected in (("login", ("app", "p@ss:/?#%")), ("numeric password", ("postgres", "12345")),
-                               ("default", ("postgres", "postgres"))):
+        for name, expected in (("login", ("app", "p@ss:/?#%")), ("numeric password", ("postgres", "12345"))):
             with self.subTest(name):
                 docs = self.docs(name)
                 [secret] = env_from(self.postgres(docs)[1], "secretRef")
                 self.assertEqual(self.login(docs, secret, "POSTGRES", "USER"), expected)
                 for service in SERVICES:
                     self.assertEqual(self.login(docs, f"{service}-postgresql"), expected, service)
-        self.assert_fails("empty password", "postgresql.auth")
+        found = []
+        for name in ("default", "again", "empty password", "receipt-tracker"):
+            with self.subTest(name):
+                docs = self.docs(name)
+                [secret] = env_from(self.postgres(docs)[1], "secretRef")
+                user, password = self.login(docs, secret, "POSTGRES", "USER")
+                self.assertEqual(user, "postgres")
+                self.assertRegex(password, r"^[A-Za-z0-9]{40}$")
+                for service in SERVICES:
+                    self.assertEqual(self.login(docs, f"{service}-postgresql"), (user, password), service)
+                found.append(password)
+        self.assertEqual(len(set(found)), 4)
 
     def test_tc25_existing_database_secret(self):
         for changed in SERVICES:
@@ -1298,6 +1423,159 @@ class ChartTest(unittest.TestCase):
                             if name == "histogram_quantile":
                                 self.assertIn("_bucket{}", arguments)
                                 self.assertTrue(survives("le", arguments, strings), query)
+
+    def service_key_refs(self, docs):
+        """Where each container that has a SERVICE_KEY takes it from."""
+        return {c["name"]: e["valueFrom"]["secretKeyRef"] for d in docs if d["kind"] in ("Deployment", "StatefulSet")
+                for c in containers(d) for e in c.get("env") or [] if e["name"] == "SERVICE_KEY"}
+
+    def test_tc67_service_key_is_generated(self):  # TC67
+        keys = []
+        for name in ("default", "again", "receipt-tracker"):
+            with self.subTest(name):
+                docs, secret = self.docs(name), f"{RENDERS[name][0]}-service-key"
+                key = decoded(self.named(docs, "Secret", secret))["SERVICE_KEY"]
+                self.assertRegex(key, r"^[A-Za-z0-9]{40,}$")
+                self.assertEqual(self.service_key_refs(docs), dict.fromkeys(
+                    ("authorization-server", "user-manager"), {"name": secret, "key": "SERVICE_KEY"}))
+                others = [d for d in docs if (d["kind"], d["metadata"]["name"]) != ("Secret", secret)]
+                text = yaml.safe_dump(others, width=10**6)
+                for form in (key, base64.b64encode(key.encode()).decode()):
+                    self.assertNotIn(form, text)
+                keys.append(key)
+        self.assertEqual(len(set(keys)), 3)
+
+    def test_tc68_service_key_from_an_existing_secret(self):  # TC68
+        for name, key in (("own service key", "key"), ("own service key, default name", "SERVICE_KEY")):
+            with self.subTest(name):
+                docs = self.docs(name)
+                self.assertFalse({"my-key", "rt-service-key"} & set(self.names(docs, "Secret")))
+                self.assertEqual(self.service_key_refs(docs), dict.fromkeys(
+                    ("authorization-server", "user-manager"), {"name": "my-key", "key": key}))
+
+    def test_tc69_service_key_is_nowhere_else(self):  # TC69
+        for name in ("default", "own service key"):
+            docs = self.docs(name)
+            for component in COMPONENTS:
+                with self.subTest(f"{name}: {component}"):
+                    container = self.container(docs, f"rt-{component}", component)
+                    self.assertNotIn("SERVICE_KEY", self.env(docs, container))
+                    self.assertNotIn("rt-service-key", env_from(container, "secretRef"))
+
+    def test_tc70_trusted_proxies(self):  # TC70
+        for name, expected in (("default", "1"), ("no proxies", "0"), ("two proxies", "2")):
+            docs = self.docs(name)
+            for component in COMPONENTS:
+                with self.subTest(f"{name}: {component}"):
+                    found = self.env(docs, self.container(docs, f"rt-{component}", component)).get("TRUSTED_PROXIES")
+                    self.assertEqual(found, expected if component in ("authorization-server", "user-manager") else None)
+
+    def test_tc71_system_settings_are_the_same_everywhere(self):  # TC71
+        def config(name):
+            return yaml.safe_load(self.named(self.docs(name), "ConfigMap", "rt-config-store-config")["data"]["config.yaml"])
+
+        with open(os.path.join(CHART, "../../config.yaml")) as file:
+            self.assertEqual(config("default"), yaml.safe_load(file))
+        for name, key, expected in (("quota", "storage_quota_mib", 2000000), ("no quota", "storage_quota_mib", 0),
+                                    ("many accounts", "max_accounts", 2000000), ("no accounts", "max_accounts", 0)):
+            with self.subTest(name):
+                self.assertIs(type(config(name)[key]), int)
+                self.assertEqual(config(name)[key], expected)
+
+    def test_tc72_local_nginx_passes_the_client_address(self):  # TC72
+        with open(os.path.join(CHART, "../local/nginx/default.conf")) as file:
+            text = re.sub(r"#.*", "", file.read())
+        before_locations = text[:text.index("location")]
+        self.assertIn("proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;", before_locations)
+        # nginx drops the inherited headers in a location that sets one itself.
+        self.assertEqual(text.count("proxy_set_header"), 1)
+
+    def test_tc73_services_know_the_gateway(self):  # TC73
+        docs = self.docs("default")
+        for service in ROUTED:
+            self.assertEqual(self.env(docs, self.container(docs, f"rt-{service}", service))["GATEWAY_URL"],
+                             "http://rt-gateway.shop.svc.cluster.local:80", service)
+
+    def test_tc74_upgrades_keep_passwords_and_keys(self):  # TC74
+        for name, expected in (("upgrade", "postgres"), ("upgrade with a password", "chosen"),
+                               ("volume and password", "chosen")):
+            with self.subTest(name):
+                docs = self.docs(name)
+                self.assertEqual(self.login(docs, "rt-postgresql", "POSTGRES", "USER"), ("postgres", expected))
+                for service in SERVICES:
+                    self.assertEqual(self.login(docs, f"{service}-postgresql"), ("postgres", expected), service)
+        docs = self.docs("upgrade")
+        self.assertEqual(decoded(self.named(docs, "Secret", "authorization-server"))["HASHING_KEY"], "123")
+        self.assertEqual(decoded(self.named(docs, "Secret", "rt-service-key"))["SERVICE_KEY"], "kept-service-key")
+        for name in ("first install", "volume not used"):
+            with self.subTest(name):
+                self.assertRegex(self.login(self.docs(name), "rt-postgresql", "POSTGRES", "USER")[1], r"^\w{40}$")
+
+    def test_tc75_lost_postgres_password(self):  # TC75
+        self.assert_fails("volume without password", "postgresql.auth.password")
+        secret = self.named(self.docs("default"), "Secret", "rt-postgresql")
+        self.assertEqual(secret["metadata"]["annotations"]["helm.sh/resource-policy"], "keep")
+
+    def test_tc76_external_database_needs_a_password(self):  # TC76
+        self.assert_fails("external database without password", "postgresql.auth.password")
+        docs = self.docs("external database with secrets")
+        self.assertEqual([name for name in self.names(docs, "Secret") if name.endswith("-postgresql")], [])
+
+    def test_tc77_signing_key_from_an_existing_secret(self):  # TC77
+        docs = self.docs("own signing key")
+        self.assertFalse({"my-signing", "authorization-server"} & set(self.names(docs, "Secret")))
+        server = self.container(docs, "rt-authorization-server", "authorization-server")
+        self.assertEqual(env_from(server, "secretRef"), [])
+        self.assertEqual([e["valueFrom"] for e in server["env"] if e["name"] == "HASHING_KEY"],
+                         [{"secretKeyRef": {"name": "my-signing", "key": "key"}}])
+        self.assert_fails("no signing key", "authorization_server.hashingKey")
+
+    def test_tc78_file_vault_timeout(self):  # TC78
+        for name, expected in (("default", {"request": "180s"}), ("file timeout", {"request": "10m"}),
+                               ("no file timeout", None)):
+            with self.subTest(name):
+                timeouts = {rule["backendRefs"][0]["name"]: rule["timeouts"]
+                            for rule in self.named(self.docs(name), "HTTPRoute", "rt")["spec"]["rules"]
+                            if "timeouts" in rule}
+                self.assertEqual(timeouts, {"rt-file-vault": expected} if expected else {})
+
+    def test_tc79_https_redirect(self):  # TC79
+        docs = self.docs("redirect")
+        gateway = {"name": "lan", "namespace": "envoy-gateway-system"}
+        self.assertEqual(self.named(docs, "HTTPRoute", "rt")["spec"]["parentRefs"], [gateway | {"sectionName": "https"}])
+        self.assertEqual(self.named(docs, "HTTPRoute", "rt-https-redirect")["spec"], {
+            "parentRefs": [gateway | {"sectionName": "http"}], "hostnames": ["r.example.com"],
+            "rules": [{"filters": [{"type": "RequestRedirect",
+                                    "requestRedirect": {"scheme": "https", "statusCode": 301}}]}]})
+        self.assertEqual(self.names(self.docs("redirect without route"), "HTTPRoute"), [])
+        for name, path in (("redirect without gateway", "route.httpsRedirect.parentRefs"),
+                           ("redirect without listener", "route.httpsRedirect.parentRefs"),
+                           ("redirect but app on all listeners", "route.parentRefs"),
+                           ("redirect to itself", "route.httpsRedirect.parentRefs")):
+            with self.subTest(name):
+                self.assert_fails(name, path)
+
+    def test_tc100_redirect_covers_extra_hosts(self):  # TC100
+        docs = self.docs("redirect extra hosts")
+        for name in ("rt", "rt-https-redirect"):
+            with self.subTest(name):
+                self.assertEqual(self.named(docs, "HTTPRoute", name)["spec"]["hostnames"],
+                                 ["receipt-tracker.lan", "a.example.com"])
+
+    def test_tc80_notes(self):  # TC80
+        default, safe, old, no_route = pool.map(lambda values: notes(*values), (
+            [], HTTPS + ["trusted_proxies=2", "max_accounts=0", "route.extraHosts={a.example.com}"],
+            [LOGIN[1] + "postgres"], ["route.enabled=false"]))
+        self.assertRegex(default, r"trusted_proxies: 1\n(.*\n)*.*max_accounts: 20\n")
+        self.assertRegex(safe, r"trusted_proxies: 2\n(.*\n)*.*max_accounts: 0\n")
+        self.assertEqual(re.findall(r"https://(\S+)", default), ["receipt-tracker.lan"])
+        self.assertEqual(re.findall(r"https://(\S+)", safe), ["receipt-tracker.lan", "a.example.com"])
+        self.assertNotIn("https://", no_route)
+        self.assertIn('"lan" in route.parentRefs has no sectionName', default)
+        for text in (safe, no_route):
+            self.assertNotIn("WARNING", text)
+        self.assertEqual(default.count("WARNING"), 1)
+        self.assertIn("password of Postgres", old)
 
 
 if __name__ == "__main__":

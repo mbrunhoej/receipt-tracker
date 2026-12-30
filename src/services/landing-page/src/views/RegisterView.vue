@@ -32,7 +32,7 @@ function passwordProblem(value: string): Text | null {
   if (!value) return (t) => t.register.passwordMissing
   if (value.includes(' ')) return (t) => t.register.passwordSpaces
   const length = [...value].length
-  return length < 6 || length > 63 ? (t) => t.register.passwordLength : null
+  return length < 8 || length > 63 ? (t) => t.register.passwordLength : null
 }
 
 async function submit(): Promise<void> {

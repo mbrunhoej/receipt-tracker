@@ -16,11 +16,11 @@ import (
 var (
 	uploads = metrics.StartAtZero(promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "files_uploads_total",
-		Help: "Uploads by result: stored, too_large, unreadable, invalid, unsupported_type or error.",
-	}, []string{"result"}), "stored", "too_large", "unreadable", "invalid", "unsupported_type", "error")
+		Help: "Uploads by result: stored, too_large, unreadable, invalid, unsupported_type, over_quota, busy or error.",
+	}, []string{"result"}), "stored", "too_large", "unreadable", "invalid", "unsupported_type", "over_quota", "busy", "error")
 	uploadsInProgress = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "files_uploads_in_progress",
-		Help: "Uploads being handled now. Each one is held in memory, up to 50 MiB.",
+		Help: "Uploads being handled now, not those waiting for their turn. Each one is held in memory, up to 50 MiB.",
 	})
 	uploadSize = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "files_upload_size_bytes",

@@ -16,7 +16,7 @@ import (
 
 const liveKey = "live.b.c:id"
 
-// fakeValkey speaks just enough of the Valkey protocol for SET, GET and DBSIZE. Only liveKey exists.
+// fakeValkey speaks just enough of the Valkey protocol for SET, GET, DEL and DBSIZE. Only liveKey exists.
 type fakeValkey struct {
 	listener net.Listener
 	mu       sync.Mutex
@@ -57,6 +57,11 @@ func (s *fakeValkey) serve(connection net.Conn) {
 			reply = "+OK\r\n"
 		case "DBSIZE":
 			reply = ":3\r\n"
+		case "DEL":
+			reply = ":0\r\n"
+			if len(command) == 2 && command[1] == liveKey {
+				reply = ":1\r\n"
+			}
 		case "GET":
 			reply = "$-1\r\n"
 			if len(command) == 2 && command[1] == liveKey {
@@ -188,6 +193,22 @@ func TestValkeyStoreFindTokenAbsent(t *testing.T) {
 	}
 }
 
+// TC86
+func TestValkeyStoreDeleteToken(t *testing.T) {
+	for name, token := range map[string]string{"deleted": "live.b.c", "absent": "a.b.c"} {
+		t.Run(name, func(t *testing.T) {
+			server := newFakeValkey(t)
+			if err := server.store(t).DeleteToken(shortContext(t), token); err != nil {
+				t.Error(err)
+			}
+			commands := server.dataCommands()
+			if len(commands) != 1 || !slices.EqualFunc(commands[0], []string{"del", token + ":id"}, strings.EqualFold) {
+				t.Errorf("commands = %q, want one DEL of %s:id", commands, token)
+			}
+		})
+	}
+}
+
 // TC23
 func TestValkeyStoreUnreachable(t *testing.T) {
 	server := newFakeValkey(t)
@@ -200,5 +221,8 @@ func TestValkeyStoreUnreachable(t *testing.T) {
 	}
 	if err := store.SaveToken(shortContext(t), "a.b.c", "7", time.Hour); err == nil {
 		t.Error("SaveToken reported success")
+	}
+	if err := store.DeleteToken(shortContext(t), "a.b.c"); err == nil {
+		t.Error("DeleteToken reported success")
 	}
 }

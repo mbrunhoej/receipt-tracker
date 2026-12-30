@@ -26,6 +26,8 @@ const (
 	complaintKey   = "right_of_complaint_months"
 	warrantyKey    = "warranty_months"
 	tokenKey       = "token_expire_seconds"
+	quotaKey       = "storage_quota_mib"
+	accountsKey    = "max_accounts"
 )
 
 // writeConfigFile returns the path of a new configuration file.
@@ -41,9 +43,15 @@ func writeConfigFile(t *testing.T, content string) string {
 // tokenYAML is a valid line for the token lifetime.
 const tokenYAML = tokenKey + ": 3600\n"
 
-// configYAML also holds a valid token lifetime, so that a file never fails for that.
+// quotaYAML is a valid line for the storage quota.
+const quotaYAML = quotaKey + ": 500\n"
+
+// accountsYAML is a valid line for the number of accounts.
+const accountsYAML = accountsKey + ": 20\n"
+
+// configYAML also holds valid values for the other settings, so that a file never fails for those.
 func configYAML(complaint, warranty string) string {
-	return tokenYAML + fmt.Sprintf("receipt_defaults:\n  %s: %s\n  %s: %s\n",
+	return tokenYAML + quotaYAML + accountsYAML + fmt.Sprintf("receipt_defaults:\n  %s: %s\n  %s: %s\n",
 		complaintKey, complaint, warrantyKey, warranty)
 }
 
@@ -105,7 +113,7 @@ func TestUnreadableConfigFile(t *testing.T) {
 	for name, path := range map[string]string{
 		"does not exist": filepath.Join(directory, "missing.yaml"),
 		"directory":      directory,
-		"invalid YAML":   writeConfigFile(t, tokenYAML+"receipt_defaults: ["),
+		"invalid YAML":   writeConfigFile(t, tokenYAML+quotaYAML+accountsYAML+"receipt_defaults: ["),
 		"empty":          writeConfigFile(t, ""),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -128,13 +136,13 @@ func TestInvalidConfigFile(t *testing.T) {
 		name, content, key string
 	}
 	tests := []invalidFile{
-		{"no receipt_defaults", tokenYAML, "receipt_defaults"},
+		{"no receipt_defaults", tokenYAML + quotaYAML + accountsYAML, "receipt_defaults"},
 		{
-			"no right of complaint", tokenYAML + "receipt_defaults:\n  warranty_months: 24\n",
+			"no right of complaint", tokenYAML + quotaYAML + accountsYAML + "receipt_defaults:\n  warranty_months: 24\n",
 			complaintKey,
 		},
 		{
-			"no warranty", tokenYAML + "receipt_defaults:\n  right_of_complaint_months: 12\n",
+			"no warranty", tokenYAML + quotaYAML + accountsYAML + "receipt_defaults:\n  right_of_complaint_months: 12\n",
 			warrantyKey,
 		},
 		{"unknown key", configYAML("12", "24") + "  warranty_moths: 24\n", "warranty_moths"},
@@ -181,6 +189,58 @@ func TestTokenExpireFromFile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, err := loadFile(t, content)
 			assertErrorNames(t, err, tokenKey)
+		})
+	}
+}
+
+// TC40
+func TestStorageQuotaFromFile(t *testing.T) {
+	valid := configYAML("12", "24")
+	for _, want := range []string{"0", "1", "4294967295"} {
+		t.Run(want, func(t *testing.T) {
+			got, err := loadFile(t, strings.Replace(valid, quotaYAML, quotaKey+": "+want+"\n", 1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got[quotaKey] != want {
+				t.Errorf("quota = %q, want %q", got[quotaKey], want)
+			}
+		})
+	}
+	invalid := map[string]string{"missing": strings.Replace(valid, quotaYAML, "", 1)}
+	for _, value := range []string{"", "-1", "1.5", "abc", "4294967296"} {
+		invalid["value "+value] = strings.Replace(valid, quotaYAML, quotaKey+": "+value+"\n", 1)
+	}
+	for name, content := range invalid {
+		t.Run(name, func(t *testing.T) {
+			_, err := loadFile(t, content)
+			assertErrorNames(t, err, quotaKey)
+		})
+	}
+}
+
+// TC80
+func TestAccountLimitFromFile(t *testing.T) {
+	valid := configYAML("12", "24")
+	for _, want := range []string{"0", "1", "4294967295"} {
+		t.Run(want, func(t *testing.T) {
+			got, err := loadFile(t, strings.Replace(valid, accountsYAML, accountsKey+": "+want+"\n", 1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got[accountsKey] != want {
+				t.Errorf("accounts = %q, want %q", got[accountsKey], want)
+			}
+		})
+	}
+	invalid := map[string]string{"missing": strings.Replace(valid, accountsYAML, "", 1)}
+	for _, value := range []string{"", "-1", "1.5", "abc", "4294967296"} {
+		invalid["value "+value] = strings.Replace(valid, accountsYAML, accountsKey+": "+value+"\n", 1)
+	}
+	for name, content := range invalid {
+		t.Run(name, func(t *testing.T) {
+			_, err := loadFile(t, content)
+			assertErrorNames(t, err, accountsKey)
 		})
 	}
 }

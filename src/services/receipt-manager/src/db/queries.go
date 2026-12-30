@@ -19,6 +19,21 @@ const (
 	MaxFileNameLength = 255
 )
 
+// How much one user can store. They are far above normal use, and keep one user from filling the
+// database or making the list of receipts too large to answer with.
+const (
+	MaxReceipts        = 10_000
+	MaxFilesPerReceipt = 50
+	// MaxAttachments is for all receipts of a user together, because one file can be on many.
+	MaxAttachments = 10_000
+)
+
+// ErrTooManyReceipts means that the owner already has MaxReceipts.
+var ErrTooManyReceipts = errors.New("too many receipts")
+
+// ErrTooManyFiles means that the receipt already has MaxFilesPerReceipt, or its owner MaxAttachments.
+var ErrTooManyFiles = errors.New("too many files on the receipt")
+
 // ErrReceiptNotFound means that the owner has no receipt with the requested id.
 var ErrReceiptNotFound = errors.New("receipt not found")
 
@@ -130,15 +145,22 @@ func toTime(value pgtype.Timestamptz) *time.Time {
 	return &value.Time
 }
 
-// InsertReceipt stores a new receipt and returns its id.
+// InsertReceipt stores a new receipt and returns its id. It returns ErrTooManyReceipts if the owner
+// may not have more. Simultaneous requests can exceed that number by a few.
 func (s *Store) InsertReceipt(ctx context.Context, r NewReceipt) (int32, error) {
 	var id int32
 	err := s.pool.QueryRow(postgres.Named(ctx, "insert_receipt"),
 		`INSERT INTO receipts (owner_id, name, "rightOfComplaintExpiration", "warrantyExpiration",
 			"purchaseDate", shop, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, now(), now()) RETURNING id`,
+		SELECT $1::varchar, $2::varchar, $3::timestamptz, $4::timestamptz, $5::timestamptz,
+			$6::varchar, now(), now()
+		WHERE (SELECT count(*) FROM receipts WHERE owner_id = $1) < $7::bigint
+		RETURNING id`,
 		r.OwnerID, r.Name, r.RightOfComplaintExpiration, r.WarrantyExpiration, r.PurchaseDate, r.Shop,
-	).Scan(&id)
+		int64(MaxReceipts)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrTooManyReceipts
+	}
 	return id, err
 }
 
@@ -161,22 +183,33 @@ func (s *Store) UpdateReceipt(ctx context.Context, id int32, r NewReceipt) error
 }
 
 // AttachFile links a file to one of the owner's receipts. It returns ErrReceiptNotFound if the
-// owner has no such receipt. Attaching the same file again only refreshes its name.
+// owner has no such receipt, and ErrTooManyFiles if it is full. Attaching the same file again only refreshes its name.
 func (s *Store) AttachFile(ctx context.Context, ownerID string, receiptID int32, file File) error {
 	// The update makes a repeated attachment count as one row, so that zero rows can only mean
-	// that there is no such receipt.
+	// that there is no such receipt or that a limit is reached.
 	result, err := s.pool.Exec(postgres.Named(ctx, "attach_file"),
 		`INSERT INTO receipt_files (receipt_id, file_id, name, type, size)
 		SELECT id, $3, $4, $5, $6 FROM receipts WHERE id = $1 AND owner_id = $2
+			AND (SELECT count(*) FROM receipt_files WHERE receipt_id = $1 AND file_id <> $3) < $7::bigint
+			AND (SELECT count(*) FROM receipt_files f JOIN receipts r ON r.id = f.receipt_id
+				WHERE r.owner_id = $2 AND (f.receipt_id, f.file_id) <> ($1, $3)) < $8::bigint
 		ON CONFLICT (receipt_id, file_id) DO UPDATE SET name = EXCLUDED.name`,
-		receiptID, ownerID, file.ID, file.Name, file.Type, file.Size)
+		receiptID, ownerID, file.ID, file.Name, file.Type, file.Size, int64(MaxFilesPerReceipt),
+		int64(MaxAttachments))
+	if err != nil || result.RowsAffected() > 0 {
+		return err
+	}
+	var exists bool
+	err = s.pool.QueryRow(postgres.Named(ctx, "receipt_exists"),
+		"SELECT EXISTS (SELECT FROM receipts WHERE id = $1 AND owner_id = $2)", receiptID, ownerID).
+		Scan(&exists)
 	if err != nil {
 		return err
 	}
-	if result.RowsAffected() == 0 {
-		return ErrReceiptNotFound
+	if exists {
+		return ErrTooManyFiles
 	}
-	return nil
+	return ErrReceiptNotFound
 }
 
 // IsFileShared says whether a file on one of the owner's receipts is on another receipt too. It

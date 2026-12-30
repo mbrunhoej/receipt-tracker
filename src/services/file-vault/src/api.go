@@ -19,14 +19,20 @@ import (
 	"common/authentication"
 	"common/httpapi"
 	"common/metrics"
+	"common/ratelimit"
 	"file-vault/src/db"
 )
 
 const (
 	// Uploads are held in memory, so this also limits what one request can use.
 	maxUploadBytes = 50 << 20
-	maxFormBytes   = 64 << 10
-	// maxNameLength is in characters, and applies to renaming only. receipt-manager has the same.
+	// maxUploads is how many are held at a time.
+	maxUploads = 4
+	// uploadWait is how long an upload waits for its turn. It must stay well below the server's
+	// ReadTimeout, which has already started.
+	uploadWait   = 20 * time.Second
+	maxFormBytes = 64 << 10
+	// maxNameLength is in characters, for uploading and renaming. receipt-manager has the same.
 	maxNameLength = 255
 	// requestTimeout must stay above the server's ReadTimeout, so that a slow upload can still be
 	// stored, and below its WriteTimeout, or the client gets no response.
@@ -42,6 +48,8 @@ var corsPolicy = httpapi.CORSPolicy{
 type fileStore interface {
 	GetFile(ctx context.Context, ownerID, id int32) (db.File, error)
 	GetFiles(ctx context.Context, ownerID int32) ([]db.File, error)
+	// GetUsage returns how much of their quota the owner has used, in bytes.
+	GetUsage(ctx context.Context, ownerID int32) (int64, error)
 	InsertFile(ctx context.Context, file db.File) (int32, error)
 	// RenameFile returns db.ErrFileNotFound if the owner has no such file.
 	RenameFile(ctx context.Context, ownerID, id int32, name string) error
@@ -55,17 +63,31 @@ type contentStore interface {
 	Delete(ctx context.Context, name string) error
 }
 
+// quotaReader is implemented by systemQuota.
+type quotaReader interface {
+	// StorageQuota returns how many bytes each user may store.
+	StorageQuota(ctx context.Context) (int64, error)
+}
+
 type api struct {
 	config  configuration
 	files   fileStore
 	content contentStore
 	tokens  authentication.TokenValidator
+	quota   quotaReader
+
+	turns   *turns
+	uploads ratelimit.Gate
 }
 
 func newAPI(
 	config configuration, files fileStore, content contentStore, tokens authentication.TokenValidator,
+	quota quotaReader,
 ) http.Handler {
-	a := &api{config: config, files: files, content: measuredStorage{content}, tokens: tokens}
+	a := &api{
+		config: config, files: files, content: measuredStorage{content}, tokens: tokens, quota: quota,
+		turns: newTurns(), uploads: ratelimit.NewGate(maxUploads),
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.root)
 	mux.HandleFunc("GET /file", a.authenticated(a.getFile))
@@ -119,6 +141,7 @@ func (a *api) getFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
 	}
 	defer content.Close()
 
+	httpapi.KeepPrivate(w)
 	header := w.Header()
 	header.Set("Content-Type", defaultContentType)
 	// FormatMediaType quotes or encodes the name, which is whatever the uploader chose.
@@ -159,6 +182,15 @@ func (a *api) getAllFileData(w http.ResponseWriter, r *http.Request, ownerID int
 }
 
 func (a *api) postFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
+	// Nothing of the body is read before it is the upload's turn.
+	leave, err := a.waitForTurn(r.Context(), ownerID)
+	if err != nil {
+		uploads.WithLabelValues("busy").Inc()
+		ratelimit.SetRetryAfter(w, uploadWait)
+		writeError(w, http.StatusServiceUnavailable, "The server is busy. Try again in a moment.")
+		return
+	}
+	defer leave()
 	uploadsInProgress.Inc()
 	defer uploadsInProgress.Dec()
 	httpapi.LimitBody(w, r, maxUploadBytes)
@@ -197,10 +229,26 @@ func (a *api) postFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
 		return
 	}
 	name = strings.ToValidUTF8(name, "\uFFFD")
+	if utf8.RuneCountInString(name) > maxNameLength {
+		uploads.WithLabelValues("invalid").Inc()
+		writeError(w, http.StatusBadRequest,
+			fmt.Sprintf("File name must not be longer than %d characters.", maxNameLength))
+		return
+	}
 	fileType, ok := detectType(content)
 	if !ok {
 		uploads.WithLabelValues("unsupported_type").Inc()
 		writeError(w, http.StatusUnsupportedMediaType, "Only pictures and PDF files can be stored.")
+		return
+	}
+	free, err := a.freeSpace(r.Context(), ownerID)
+	if err != nil {
+		uploads.WithLabelValues("error").Inc()
+		internalError(w, "Reading how much a user may store failed", err)
+		return
+	}
+	if db.CountedSize(int64(len(content))) > free {
+		refuseOverQuota(w)
 		return
 	}
 
@@ -211,14 +259,18 @@ func (a *api) postFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
 		UUID:    newUUID(),
 		Type:    fileType,
 	}
-	if err := a.content.Upload(r.Context(), file.UUID, content); err != nil {
+	// A client that disconnects must not stop this halfway: the object would stay behind without
+	// metadata, and so without counting towards the quota.
+	ctx, cancel := uncancelled(r.Context())
+	defer cancel()
+	if err := a.content.Upload(ctx, file.UUID, content); err != nil {
 		uploads.WithLabelValues("error").Inc()
 		internalError(w, "Uploading a file failed", err, "uuid", file.UUID)
 		return
 	}
 	// If this fails, the object stays behind. Removing it is not safe: the row may have been
 	// stored even though the answer was lost, and would then point to nothing.
-	id, err := a.files.InsertFile(r.Context(), file)
+	id, err := a.files.InsertFile(ctx, file)
 	if err != nil {
 		uploads.WithLabelValues("error").Inc()
 		inconsistencies.WithLabelValues("orphaned_object").Inc()
@@ -229,6 +281,48 @@ func (a *api) postFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
 	uploadSize.WithLabelValues(fileType).Observe(float64(file.Size))
 	slog.Info("File stored", "id", id, "uuid", file.UUID, "size", file.Size)
 	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"result": "success", "id": id})
+}
+
+// uncancelled returns a context that ends at the deadline of the given one, but not before.
+func uncancelled(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(requestTimeout)
+	}
+	return context.WithDeadline(context.WithoutCancel(ctx), deadline)
+}
+
+// waitForTurn returns a function to call when the upload is done.
+func (a *api) waitForTurn(ctx context.Context, ownerID int32) (leave func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, uploadWait)
+	defer cancel()
+	if err := a.turns.enter(ctx, ownerID); err != nil {
+		return nil, err
+	}
+	if err := a.uploads.Enter(ctx); err != nil {
+		a.turns.leave(ownerID)
+		return nil, err
+	}
+	return func() {
+		a.uploads.Leave()
+		a.turns.leave(ownerID)
+	}, nil
+}
+
+// freeSpace returns how many bytes the user may still store. It is negative if the quota was
+// lowered below what they have.
+func (a *api) freeSpace(ctx context.Context, ownerID int32) (int64, error) {
+	quota, err := a.quota.StorageQuota(ctx)
+	if err != nil {
+		return 0, err
+	}
+	used, err := a.files.GetUsage(ctx, ownerID)
+	return quota - used, err
+}
+
+func refuseOverQuota(w http.ResponseWriter) {
+	uploads.WithLabelValues("over_quota").Inc()
+	writeError(w, http.StatusRequestEntityTooLarge, "Your storage is full.")
 }
 
 func (a *api) renameFile(w http.ResponseWriter, r *http.Request, ownerID int32) {

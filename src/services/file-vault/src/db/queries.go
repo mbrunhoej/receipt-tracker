@@ -43,6 +43,23 @@ func (s *Store) GetFiles(ctx context.Context, ownerID int32) ([]File, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[File])
 }
 
+// minCountedBytes is what a smaller file counts as, so that the quota also limits how many there are.
+const minCountedBytes = 64 << 10
+
+// CountedSize is how much of the owner's quota a file of the given size takes.
+func CountedSize(size int64) int64 {
+	return max(size, minCountedBytes)
+}
+
+// GetUsage returns how much of their quota the owner has used, in bytes.
+func (s *Store) GetUsage(ctx context.Context, ownerID int32) (int64, error) {
+	var used int64
+	err := s.pool.QueryRow(postgres.Named(ctx, "get_usage"),
+		"SELECT coalesce(sum(greatest(size, $2::integer)), 0)::bigint FROM files WHERE owner_id = $1",
+		ownerID, minCountedBytes).Scan(&used)
+	return used, err
+}
+
 // InsertFile stores a new file's metadata and returns its id. It ignores ID and CreatedAt.
 func (s *Store) InsertFile(ctx context.Context, file File) (int32, error) {
 	var id int32

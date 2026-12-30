@@ -40,12 +40,17 @@ spec:
         {{- if .Values.authorization_server.hashingKey.generate }}
         - secretRef:
             name: authorization-server
-        {{- else }}
-        - secretRef:
-            name: {{ .Values.authorization_server.hashingKey.existingSecretName }}
-            keys:
-            - {{ .Values.authorization_server.hashingKey.secretKey }}
         {{- end }}
+        env:
+        {{- if not .Values.authorization_server.hashingKey.generate }}
+        {{- $message := "authorization_server.hashingKey.generate is false, so it needs existingSecretName and secretKey" }}
+        - name: HASHING_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ required $message .Values.authorization_server.hashingKey.existingSecretName }}
+              key: {{ required $message .Values.authorization_server.hashingKey.secretKey }}
+        {{- end }}
+        {{- include "receipt-tracker.loginEnv" . | nindent 8 }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -169,6 +174,8 @@ spec:
         - secretRef:
             name: {{ .Values.user_manager.database.credentials.existingSecretName }}
         {{- end }}
+        env:
+        {{- include "receipt-tracker.loginEnv" . | nindent 8 }}
 ---
 apiVersion: apps/v1
 kind: Deployment

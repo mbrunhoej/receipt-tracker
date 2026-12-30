@@ -5,6 +5,10 @@ export GATEWAY_URL ?= http://localhost:8000
 # running inside the dev container, otherwise the Docker host.
 SERVICES_HOST := $(shell if [ -f /.dockerenv ]; then hostname -i | cut -d' ' -f1; else echo host-gateway; fi)
 
+# The secret that lets authorization-server look up users in user-manager. It is made once, for this
+# machine only. A SERVICE_KEY that is already in the environment goes before it.
+SERVICE_KEY_FILE := $(CURDIR)/.local/service-key
+
 install:
 	cd src/common && go mod download
 	cd src/services/gateway && go mod download
@@ -16,6 +20,21 @@ install:
 
 ensure-logs-directory:
 	mkdir -p logs
+
+# ln fails if the file exists, so when two run at once, both services still get the same key.
+ensure-service-key:
+	@if [ -z "$$SERVICE_KEY" ] && [ ! -s "$(SERVICE_KEY_FILE)" ]; then \
+		umask 077; \
+		mkdir -p "$(dir $(SERVICE_KEY_FILE))" && \
+		new=$$(mktemp "$(SERVICE_KEY_FILE).XXXXXX") || exit 1; \
+		od -An -v -tx1 -N32 /dev/urandom | tr -d ' \n' > "$$new"; \
+		ln "$$new" "$(SERVICE_KEY_FILE)" 2>/dev/null; \
+		rm -f "$$new"; \
+		if [ ! -s "$(SERVICE_KEY_FILE)" ]; then \
+			echo "Could not create $(SERVICE_KEY_FILE). If it exists and is empty, delete it."; \
+			exit 1; \
+		fi; \
+	fi
 
 ensure-database:
 	@if [ "$$(docker ps -aq -f name=receipt-tracker-database)" ]; then \
@@ -170,8 +189,9 @@ build-authorization-server: ensure-go
 	@cd src/services/authorization-server && go build -o bin/authorization-server ./src
 
 # close-services finds the process by this exact command line.
-run-authorization-server: build-authorization-server
+run-authorization-server: build-authorization-server ensure-service-key
 	@cd src/services/authorization-server && \
+		export SERVICE_KEY="$${SERVICE_KEY:-$$(cat "$(SERVICE_KEY_FILE)")}" && \
 		exec bin/authorization-server 2>&1
 
 build-config-store: ensure-go
@@ -194,14 +214,15 @@ build-user-manager: ensure-go
 	@cd src/services/user-manager && go build -o bin/user-manager ./src
 
 # close-services finds the process by this exact command line.
-run-user-manager: build-user-manager
+run-user-manager: build-user-manager ensure-service-key
 	@cd src/services/user-manager && \
+		export SERVICE_KEY="$${SERVICE_KEY:-$$(cat "$(SERVICE_KEY_FILE)")}" && \
 		exec bin/user-manager 2>&1
 
 # The services are built first, so that a build error shows here and not only in their logs.
 run-solution:
 	@make build-gateway build-config-store build-authorization-server build-file-vault build-receipt-manager build-user-manager
-	@make ensure-environment
+	@make ensure-environment ensure-service-key
 	@make close-services close-reverse-proxy close-landing-page
 	@make run-gateway > logs/gateway.log 2>&1 </dev/null &
 	@make run-config-store > logs/config-store.log 2>&1 </dev/null &

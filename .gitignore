@@ -16,3 +16,6 @@ deploy/helm/Chart.lock
 /src/services/landing-page/dist
 
 /logs/**
+
+# Holds the service key that the Makefile generates.
+/.local/

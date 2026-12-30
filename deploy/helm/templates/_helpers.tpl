@@ -3,6 +3,8 @@ The config.yaml of config-store: the same keys as the file of that name in the p
 */}}
 {{- define "receipt-tracker.config" -}}
 token_expire_seconds: {{ include "receipt-tracker.wholeNumber" .Values.token_expire_seconds }}
+storage_quota_mib: {{ include "receipt-tracker.wholeNumber" .Values.storage_quota_mib }}
+max_accounts: {{ include "receipt-tracker.wholeNumber" .Values.max_accounts }}
 receipt_defaults:
   {{- range $name, $value := .Values.receipt_defaults }}
   {{ $name }}: {{ include "receipt-tracker.wholeNumber" $value }}
@@ -20,6 +22,49 @@ refuses it: int64 alone would turn a mistake into 0, and a token lifetime of 0 m
 {{- else -}}
 {{ . }}
 {{- end -}}
+{{- end }}
+
+{{/*
+What authorization-server and user-manager share. It is not in their ConfigMaps, because the key is a
+secret and because a change here restarts the pods.
+*/}}
+{{- define "receipt-tracker.loginEnv" -}}
+- name: SERVICE_KEY
+  valueFrom:
+    secretKeyRef:
+      {{- if .Values.service_key.existingSecretName }}
+      name: {{ .Values.service_key.existingSecretName }}
+      key: {{ .Values.service_key.existingSecretKey | default "SERVICE_KEY" }}
+      {{- else }}
+      name: {{ .Release.Name }}-service-key
+      key: SERVICE_KEY
+      {{- end }}
+- name: TRUSTED_PROXIES
+  value: {{ include "receipt-tracker.wholeNumber" .Values.trusted_proxies | quote }}
+{{- end }}
+
+{{/*
+The password of Postgres. If none is set it is the one this release already has, or else a random one.
+That is put into the values, so that every Secret of one rendering gets the same.
+*/}}
+{{- define "receipt-tracker.postgresql.password" -}}
+{{- $auth := .Values.postgresql.auth -}}
+{{- if not $auth.password -}}
+{{- if not .Values.postgresql.enabled -}}
+{{- fail "postgresql.enabled is false, so postgresql.auth.password must be the password of your own server, or every service with a database needs database.credentials.existingSecretName" -}}
+{{- end -}}
+{{- $name := printf "%s-postgresql" .Release.Name -}}
+{{- $password := ((lookup "v1" "Secret" .Release.Namespace $name).data | default dict).POSTGRES_PASSWORD | default "" | b64dec -}}
+{{- if not $password -}}
+{{- $volume := printf "postgres-data-%s-0" $name -}}
+{{- if and .Values.postgresql.persistence.enabled (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $volume) -}}
+{{- fail (printf "the volume %s has the data of an earlier installation, but the Secret %s with its password is gone: set postgresql.auth.password to the password it had (postgres, if you never set one), or delete the volume to start empty" $volume $name) -}}
+{{- end -}}
+{{- $password = randAlphaNum 40 -}}
+{{- end -}}
+{{- $_ := set $auth "password" $password -}}
+{{- end -}}
+{{ $auth.password }}
 {{- end }}
 
 {{/*

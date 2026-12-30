@@ -1,0 +1,30 @@
+Receipt Tracker is installed as {{ .Release.Name }}.
+{{- if .Values.route.enabled }}
+
+Address, if the Gateway has an HTTPS listener for it:
+{{- range prepend (.Values.route.extraHosts | default list) .Values.route.host }}
+  https://{{ . }}
+{{- end }}
+{{- end }}
+
+Before you open it to the internet, check these values:
+  trusted_proxies: {{ include "receipt-tracker.wholeNumber" .Values.trusted_proxies }}
+    The number of proxies in front of the services, 1 for the Gateway alone. Add one for each
+    proxy before it, such as Cloudflare.
+  max_accounts: {{ include "receipt-tracker.wholeNumber" .Values.max_accounts }}
+    Anyone can register until there are this many accounts. 0 closes registration.
+{{- if .Values.route.enabled }}
+{{- range .Values.route.parentRefs }}
+{{- if not (get . "sectionName") }}
+
+WARNING: the parentRef {{ .name | quote }} in route.parentRefs has no sectionName, so the app also answers on
+a listener for plain HTTP, if the Gateway has one. Passwords would travel unencrypted. Set sectionName to
+the name of the HTTPS listener. route.httpsRedirect can send plain HTTP there.
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if and .Values.postgresql.enabled (eq (include "receipt-tracker.postgresql.password" .) "postgres") }}
+
+WARNING: the password of Postgres is the public default of earlier charts. Change it in Postgres with
+ALTER USER, set postgresql.auth.password to the same, upgrade, and restart the services.
+{{- end }}

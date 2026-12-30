@@ -79,6 +79,18 @@ export async function signIn(username: string, password: string): Promise<string
   }
 }
 
+/**
+ * Makes the server forget the token. The user is signed out here in any case, so nothing waits for it
+ * and a failure is ignored: the token then ends by itself.
+ */
+export function endSession(token: string): void {
+  send('/api/authorization-server/logout', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    keepalive: true,
+  }).catch(() => {})
+}
+
 export async function register(username: string, password: string): Promise<void> {
   await post('/api/user-manager/user', { username, password })
 }

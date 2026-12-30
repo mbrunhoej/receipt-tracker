@@ -35,7 +35,7 @@ func run(ctx context.Context) error {
 
 	server := &http.Server{
 		Addr:              ":" + strconv.Itoa(config.port),
-		Handler:           newAPI(config, store),
+		Handler:           newAPI(config, store, systemAccountLimit{config.gatewayURL}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

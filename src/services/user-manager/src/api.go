@@ -11,6 +11,8 @@ import (
 
 	"common/httpapi"
 	"common/metrics"
+	"common/ratelimit"
+	"common/servicekey"
 	"user-manager/src/db"
 )
 
@@ -19,6 +21,12 @@ const (
 	maxBodyBytes = 64 << 10
 	// requestTimeout must stay below the server's WriteTimeout, or the client gets no response.
 	requestTimeout = 10 * time.Second
+
+	registrationWindow      = time.Hour
+	registrationsPerAddress = 10
+	// maxHashes registrations run at a time, because each keeps a processor busy for a while.
+	maxHashes = 2
+	hashWait  = 3 * time.Second
 )
 
 var corsPolicy = httpapi.CORSPolicy{
@@ -33,17 +41,31 @@ type userStore interface {
 	GetUser(ctx context.Context, username string) (db.User, error)
 }
 
+// accountLimit is implemented by systemAccountLimit.
+type accountLimit interface {
+	// MaxAccounts returns how many accounts there may be. With 0, nobody can register.
+	MaxAccounts(ctx context.Context) (int64, error)
+}
+
 type api struct {
 	config configuration
 	store  userStore
+	limit  accountLimit
+
+	byAddress *ratelimit.Limiter
+	hashes    ratelimit.Gate
 }
 
-func newAPI(config configuration, store userStore) http.Handler {
-	a := &api{config: config, store: store}
+func newAPI(config configuration, store userStore, limit accountLimit) http.Handler {
+	a := &api{
+		config: config, store: store, limit: limit,
+		byAddress: ratelimit.New(registrationsPerAddress, registrationWindow),
+		hashes:    ratelimit.NewGate(maxHashes),
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.root)
 	mux.HandleFunc("POST /user", a.createUser)
-	mux.HandleFunc("GET /user/{user}", a.getUser)
+	mux.HandleFunc("GET /user/{user}", servicekey.Require(config.serviceKey, writeError, a.getUser))
 	mux.HandleFunc("/{$}", httpapi.MethodNotAllowed("GET, HEAD"))
 	mux.HandleFunc("/user", httpapi.MethodNotAllowed("POST"))
 	mux.HandleFunc("/user/{user}", httpapi.MethodNotAllowed("GET, HEAD"))
@@ -52,17 +74,18 @@ func newAPI(config configuration, store userStore) http.Handler {
 	return httpapi.CORS(corsPolicy, httpapi.WithTimeout(requestTimeout, handler))
 }
 
+// root asks the database for something, so that it only answers if that works. It does not tell the
+// result, because anyone can call it.
 func (a *api) root(w http.ResponseWriter, r *http.Request) {
-	count, err := a.store.CountUsers(r.Context())
+	_, err := a.store.CountUsers(r.Context())
 	if err != nil {
 		internalError(w, "Counting users failed", err)
 		return
 	}
 	httpapi.WriteJSON(w, http.StatusOK, struct {
-		Version   string `json:"version"`
-		RootPath  string `json:"root_path"`
-		UserCount int64  `json:"user_count"`
-	}{a.config.version, a.config.rootPath, count})
+		Version  string `json:"version"`
+		RootPath string `json:"root_path"`
+	}{a.config.version, a.config.rootPath})
 }
 
 func (a *api) createUser(w http.ResponseWriter, r *http.Request) {
@@ -99,15 +122,42 @@ func (a *api) createUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	start := time.Now()
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
-	hashDuration.Observe(time.Since(start).Seconds())
+	// Not earlier, so that correcting a mistake costs nothing. A taken username does count, or this
+	// would be a quick way to find out which exist.
+	address := httpapi.ClientIP(r, a.config.trustedProxies)
+	if wait, ok := a.byAddress.Take(address); !ok {
+		countRegistration("rate_limited")
+		slog.Warn("Too many registrations", "address", address)
+		ratelimit.SetRetryAfter(w, wait)
+		writeError(w, http.StatusTooManyRequests, "Too many attempts. Try again later.")
+		return
+	}
+	// Kept until the account is stored, so that few can pass the check for the last place together.
+	if err := a.hashes.EnterWithin(r.Context(), hashWait); err != nil {
+		countRegistration("busy")
+		ratelimit.SetRetryAfter(w, hashWait)
+		writeError(w, http.StatusServiceUnavailable, "The server is busy. Try again in a moment.")
+		return
+	}
+	defer a.hashes.Leave()
+	open, err := a.hasRoom(r.Context())
+	if err != nil {
+		countRegistration("error")
+		internalError(w, "Checking the number of accounts failed", err)
+		return
+	}
+	if !open {
+		countRegistration("closed")
+		writeError(w, http.StatusForbidden, "Registration is closed.")
+		return
+	}
+	hash, err := hashPassword(password)
 	if err != nil {
 		countRegistration("error")
 		internalError(w, "Hashing a password failed", err)
 		return
 	}
-	err = a.store.InsertUser(r.Context(), username, string(hash))
+	err = a.store.InsertUser(r.Context(), username, hash)
 	if errors.Is(err, db.ErrUserExists) {
 		countRegistration("username_taken")
 		writeError(w, http.StatusBadRequest, "400: Username already exists.")
@@ -123,8 +173,26 @@ func (a *api) createUser(w http.ResponseWriter, r *http.Request) {
 	httpapi.WriteJSON(w, http.StatusOK, map[string]string{"result": "success"})
 }
 
-// getUser returns the password hash because authorization-server checks passwords with it.
-// Never log the response.
+// hasRoom says whether there may be another account. The limit can be exceeded by one, or more with
+// several replicas, because maxHashes registrations run at a time.
+func (a *api) hasRoom(ctx context.Context) (bool, error) {
+	allowed, err := a.limit.MaxAccounts(ctx)
+	if err != nil {
+		return false, err
+	}
+	count, err := a.store.CountUsers(ctx)
+	return count < allowed, err
+}
+
+func hashPassword(password string) (string, error) {
+	start := time.Now()
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
+	hashDuration.Observe(time.Since(start).Seconds())
+	return string(hash), err
+}
+
+// getUser is only for other services, which need the service key. It returns the
+// password hash because authorization-server checks passwords with it. Never log the response.
 func (a *api) getUser(w http.ResponseWriter, r *http.Request) {
 	username := r.PathValue("user")
 	user, err := a.store.GetUser(r.Context(), username)

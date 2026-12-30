@@ -14,12 +14,16 @@ description: What the shared Go libraries in src/common do and why. Use when wor
 | `common/httpapi` | JSON and FastAPI-style `422` responses, form parsing, root path, timeout and CORS middleware |
 | `common/metrics` | Serving Prometheus metrics on their own port, measuring requests in (`Instrument`) and out (`Transport`), and gauges that are read at each scrape (`OnScrape`) |
 | `common/postgres` | The `DATABASE_*` settings, creating the database and tables, the connection pool |
+| `common/ratelimit` | Limiting attempts per key in a time window (`Limiter`) and how many run at a time (`Gate`), in memory |
 | `common/service` | Logging, startup and graceful shutdown of the process |
+| `common/servicekey` | `SERVICE_KEY`, for routes that only other services may call |
+| `common/settings` | Reading a system setting from config-store, without a fallback |
 
 **Why:** The services had identical copies of this code, so a fix in one could be missed in another.
 
 ## How it works
 
+- `httpapi.WriteJSON` marks every answer `no-store` and `nosniff`. A response written another way needs `httpapi.KeepPrivate`.
 - Each service's `go.mod` has `replace common => ../../common`, so the code is used straight from this repository and has no version of its own. A change here takes effect in every service at its next build.
 - Because of that, a service image can only be built with `src/common` in its build context.
 - `httpapi` contains no error response with a service's own shape. Those differ (`error`, `detail`, `status` and `message`, `result` and `message`) and clients depend on them, so each service keeps its own `writeError`.

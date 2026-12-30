@@ -14,7 +14,7 @@ var (
 	errUsernameShort      = errors.New("400: Username must have a lenght of at least 2 digits.")
 	errUsernameLong       = errors.New("400: Username must have a lenght of maximum 14 digits.")
 	errPasswordEncoding   = errors.New("400: Password must be valid UTF-8.")
-	errPasswordShort      = errors.New("400: Password must have a lenght of at least 6 digits.")
+	errPasswordShort      = errors.New("400: Password must have a lenght of at least 8 digits.")
 	errPasswordLong       = errors.New("400: Password must have a lenght of maximum 63 digits.")
 	errPasswordSpace      = errors.New("400: Password must not contain empty space.")
 	errPasswordBytes      = errors.New("400: Password must not be longer than 72 bytes.")
@@ -49,7 +49,7 @@ func validatePassword(password string) error {
 	switch {
 	case !utf8.ValidString(password):
 		return errPasswordEncoding
-	case length < 6:
+	case length < 8:
 		return errPasswordShort
 	case length > 63:
 		return errPasswordLong

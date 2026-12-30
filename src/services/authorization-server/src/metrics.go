@@ -15,8 +15,8 @@ import (
 var (
 	logins = metrics.StartAtZero(promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "auth_logins_total",
-		Help: "Attempts to sign in: success, unreadable, invalid, unknown_user, wrong_password, unusable_hash (the stored hash is damaged) or error.",
-	}, []string{"result"}), "success", "unreadable", "invalid", "unknown_user", "wrong_password", "unusable_hash", "error")
+		Help: "Attempts to sign in: success, unreadable, invalid, unknown_user, wrong_password, unusable_hash (the stored hash is damaged), rate_limited, busy or error.",
+	}, []string{"result"}), "success", "unreadable", "invalid", "unknown_user", "wrong_password", "unusable_hash", "rate_limited", "busy", "error")
 	loginErrors = metrics.StartAtZero(promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "auth_login_errors_total",
 		Help: "Logins that failed through no fault of the user, by the step that failed: find_user, read_settings, sign_token or save_token.",
@@ -34,15 +34,19 @@ var (
 		Name: "auth_introspections_total",
 		Help: "Checks of a token: active, missing, not_found, bad_signature or error.",
 	}, []string{"result"}), "active", "missing", "not_found", "bad_signature", "error")
+	logouts = metrics.StartAtZero(promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "auth_logouts_total",
+		Help: "Requests to sign out: success, missing (no token was sent) or error.",
+	}, []string{"result"}), "success", "missing", "error")
 	cacheDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "cache_operation_duration_seconds",
-		Help:    "Time Valkey took to save or find a token.",
+		Help:    "Time Valkey took to save, find or delete a token.",
 		Buckets: []float64{.0001, .0005, .001, .0025, .005, .01, .025, .05, .1, .5, 1, 5, 10},
 	}, []string{"operation"})
 	cacheErrors = metrics.StartAtZero(promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "cache_operation_errors_total",
 		Help: "Operations on Valkey that failed. A token that is not there is not a failure.",
-	}, []string{"operation"}), "save_token", "find_token")
+	}, []string{"operation"}), "save_token", "find_token", "delete_token")
 
 	storedKeys = prometheus.NewDesc("cache_stored_keys",
 		"Keys in Valkey, one for each token that is still valid. Every replica reports all of them.", nil, nil)
@@ -72,6 +76,8 @@ func countLogin(err error) {
 		logins.WithLabelValues("unknown_user").Inc()
 	case errors.Is(err, errUnusableHash):
 		logins.WithLabelValues("unusable_hash").Inc()
+	case errors.Is(err, errBusy):
+		logins.WithLabelValues("busy").Inc()
 	case errors.Is(err, errInvalidCredentials):
 		logins.WithLabelValues("wrong_password").Inc()
 	default:

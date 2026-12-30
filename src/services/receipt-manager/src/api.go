@@ -31,11 +31,12 @@ var corsPolicy = httpapi.CORSPolicy{
 type receiptStore interface {
 	CountReceipts(ctx context.Context, ownerID string) (int64, error)
 	ListReceipts(ctx context.Context, ownerID string, start, amount *int64) ([]db.Receipt, error)
-	// InsertReceipt returns the new receipt's id.
+	// InsertReceipt returns the new receipt's id, or db.ErrTooManyReceipts.
 	InsertReceipt(ctx context.Context, receipt db.NewReceipt) (int32, error)
 	// UpdateReceipt returns db.ErrReceiptNotFound if the owner has no such receipt.
 	UpdateReceipt(ctx context.Context, id int32, receipt db.NewReceipt) error
-	// AttachFile returns db.ErrReceiptNotFound if the owner has no such receipt.
+	// AttachFile returns db.ErrReceiptNotFound if the owner has no such receipt, and
+	// db.ErrTooManyFiles if it is full.
 	AttachFile(ctx context.Context, ownerID string, receiptID int32, file db.File) error
 	// IsFileShared says whether another receipt has the file too. It returns
 	// db.ErrFileNotAttached if the owner has no such receipt with that file.
@@ -183,6 +184,11 @@ func (a *api) createReceipt(w http.ResponseWriter, r *http.Request, userID strin
 		return
 	}
 	id, err := a.store.InsertReceipt(r.Context(), receipt)
+	if errors.Is(err, db.ErrTooManyReceipts) {
+		receiptsRejected.WithLabelValues("too_many").Inc()
+		writeError(w, http.StatusConflict, "You cannot have more receipts.")
+		return
+	}
 	if err != nil {
 		internalError(w, "Inserting a receipt failed", err)
 		return
@@ -278,6 +284,10 @@ func (a *api) attachFile(w http.ResponseWriter, r *http.Request, userID string) 
 	err = a.store.AttachFile(r.Context(), userID, receiptID, file)
 	if errors.Is(err, db.ErrReceiptNotFound) {
 		writeError(w, http.StatusNotFound, "Receipt not found.")
+		return
+	}
+	if errors.Is(err, db.ErrTooManyFiles) {
+		writeError(w, http.StatusConflict, "The receipt cannot have more files.")
 		return
 	}
 	if err != nil {

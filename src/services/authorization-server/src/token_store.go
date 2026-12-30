@@ -37,6 +37,12 @@ func (s *valkeyStore) FindToken(ctx context.Context, token string) (userID strin
 	return userID, err
 }
 
+// DeleteToken ends a token. Deleting one that does not exist is not an error.
+func (s *valkeyStore) DeleteToken(ctx context.Context, token string) (err error) {
+	defer measureCache("delete_token", time.Now(), &err)
+	return s.client.Del(ctx, tokenKey(token)).Err()
+}
+
 func (s *valkeyStore) Close() error {
 	return s.client.Close()
 }

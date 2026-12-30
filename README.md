@@ -58,7 +58,10 @@ The backend services share one Go module, `common`, which each `go.mod` points t
 | `common/httpapi` | JSON responses, form parsing, and root path, timeout and CORS middleware. |
 | `common/metrics` | The metrics port, and metrics of requests in and out. |
 | `common/postgres` | `DATABASE_*` settings, database and table creation, connection pool. |
+| `common/ratelimit` | Limits on attempts per client and on work done at the same time, in memory. |
 | `common/service` | Logging, startup and graceful shutdown. |
+| `common/servicekey` | The secret that protects routes only other services may call. |
+| `common/settings` | Reads system settings from config-store. |
 
 ## Data & Infrastructure
 - **Postgres**: Each business service owns a schema (`file_vault`, `user_manager`, `receipt_manager`, `config_store`). Tables are defined in each service's `src/db/tables.go` and created on startup.
@@ -115,6 +118,8 @@ Settings of the whole installation are in `config.yaml` in the project root. con
 | Setting in `config.yaml` | Shipped value | Notes |
 |--------------------------|---------------|-------|
 | `token_expire_seconds` | `3600` | Seconds a login stays valid. `0` means forever. Applies to new logins. |
+| `storage_quota_mib` | `500` | MiB each user can store. Every file counts as at least 64 KiB. `0` means nobody can upload. |
+| `max_accounts` | `20` | How many accounts there can be. `0` closes registration; existing accounts keep working. |
 | `receipt_defaults.right_of_complaint_months` | `12` | 0 to 1200. Used until a user saves their own. |
 | `receipt_defaults.warranty_months` | `24` | 0 to 1200. Used until a user saves their own. |
 
@@ -137,8 +142,10 @@ All of them are required. A missing, unknown or invalid setting stops config-sto
 | `CACHE_PORT` | `6379` | Redis/Valkey port. |
 | `HASHING_KEY` | `"unset"` | HS256 signing secret; **must be overridden in production**. |
 | `GATEWAY_URL` | `"http://host.docker.internal:8000"` | Used to reach other services (user-manager, config-store). Login fails while config-store is unavailable. |
+| `SERVICE_KEY` | none, **required** | Secret of at least 32 characters, the same as in user-manager. Lets this service read password hashes there. `make` generates one for local use. |
+| `TRUSTED_PROXIES` | `1` | How many proxies stand in front and add to `X-Forwarded-For`. Too many lets clients forge the address that login attempts are counted by; too few makes everyone share one limit. |
 
-An invalid port or an empty `HASHING_KEY`, stops the service at startup.
+An invalid port, `TRUSTED_PROXIES` or `SERVICE_KEY`, or an empty `HASHING_KEY`, stops the service at startup.
 
 ### File Vault (`src/services/file-vault/src/configuration.go`)
 | Variable | Default | Notes |
@@ -155,14 +162,14 @@ An invalid port or an empty `HASHING_KEY`, stops the service at startup.
 | `MINIO_BUCKET_NAME` | `"receipt-tracker"` | Bucket for objects. |
 | `MINIO_ADDRESS` | `"host.docker.internal:9000"` | Object storage (S3) endpoint. |
 | `MINIO_SECURE` | `"false"` | Toggle HTTPS. |
-| `GATEWAY_URL` | `"http://host.docker.internal:8000"` | Used to validate tokens. Without `http://` or `https://` it stops the service at startup. |
+| `GATEWAY_URL` | `"http://host.docker.internal:8000"` | Used to validate tokens and read the storage quota. Without `http://` or `https://` it stops the service at startup. |
 | `VERSION` | `"0.0.0"` | Reported by `GET /`. |
 
 ### Receipt Manager (`src/services/receipt-manager/src/configuration.go`)
 Reads `ROOT_PATH` (`"/api/receipt-manager"`), `VERSION`, `PORT` (`8003`), `DATABASE_NAME` (`"receipt_manager"`), the other `DATABASE_*` variables with the same defaults as File Vault, and `GATEWAY_URL` (`"http://host.docker.internal:8000"`), which is used to validate tokens and look up files. An invalid port, or a `GATEWAY_URL` without `http://` or `https://`, stops the service at startup.
 
 ### User Manager (`src/services/user-manager/src/configuration.go`)
-Reads `ROOT_PATH` (`"/api/user-manager"`), `VERSION`, `PORT` (`8004`), `DATABASE_NAME` (`"user_manager"`) and the other `DATABASE_*` variables with the same defaults as File Vault. An invalid port stops the service at startup. Validation rules for usernames/passwords are in `validation.go`.
+Reads `ROOT_PATH` (`"/api/user-manager"`), `VERSION`, `PORT` (`8004`), `DATABASE_NAME` (`"user_manager"`), the other `DATABASE_*` variables with the same defaults as File Vault, `SERVICE_KEY` and `TRUSTED_PROXIES` as in the Authorization Server, and `GATEWAY_URL`, which is used to read the account limit. An invalid one stops the service at startup. Validation rules for usernames/passwords are in `validation.go`.
 
 ### Config Store (`src/services/config-store/src/configuration.go`)
 Reads `ROOT_PATH` (`"/api/config-store"`), `VERSION`, `PORT` (`8005`), `DATABASE_NAME` (`"config_store"`), the other `DATABASE_*` variables with the same defaults as File Vault, `GATEWAY_URL` (`"http://host.docker.internal:8000"`), which is used to validate tokens, and `CONFIG_FILE_PATH` (`"../../../config.yaml"`). An invalid port or configuration file, or a `GATEWAY_URL` without `http://` or `https://`, stops the service at startup.
@@ -179,15 +186,16 @@ The landing page reads no environment variables. It calls the services on relati
 | Method | Path | Description | Auth |
 |--------|------|-------------|------|
 | `GET` | `/` | Health/version metadata. | None |
-| `POST` | `/token` | OAuth2 password grant. Body: `username`, `password`. | None |
+| `POST` | `/token` | OAuth2 password grant. Body: `username`, `password`. In 15 minutes, 30 attempts per address and 100 failures per username; then `429`. | None |
+| `POST` | `/logout` | Ends the bearer token at once. | Bearer |
 | `POST` | `/introspect` | Validates a bearer token (HS256). | Bearer |
 
 ### User Manager (`/api/user-manager`)
 | Method | Path | Description | Auth |
 |--------|------|-------------|------|
-| `GET` | `/` | Health/version + total user count. | None |
-| `POST` | `/user` | Create a user. Form fields: `username`, `password`. | None |
-| `GET` | `/user/{username}` | Return `{"id","username","password_hash"}`. Used by auth server. | None |
+| `GET` | `/` | Health/version metadata, if the database answers. | None |
+| `POST` | `/user` | Create a user. Form fields: `username`, `password` (at least 8 characters). 10 per address per hour, then `429`. `403` when there are `max_accounts` accounts. | None |
+| `GET` | `/user/{username}` | Return `{"id","username","password_hash"}`. Used by auth server. | `X-Service-Key` |
 
 ### Receipt Manager (`/api/receipt-manager`)
 | Method | Path | Description | Auth |
@@ -195,8 +203,8 @@ The landing page reads no environment variables. It calls the services on relati
 | `GET` | `/` | Health/version metadata. | None |
 | `GET` | `/receipt/count` | Count receipts for authenticated user. | Bearer |
 | `GET` | `/receipts` | List receipts with their attached files (optional `start`, `amount`). | Bearer |
-| `POST` | `/receipt` | Create receipt metadata (form data `name`, `purchaseDate`, ...). | Bearer |
-| `POST` | `/receipt/{id}/files` | Attach a file from file-vault (form field `file_id`). | Bearer |
+| `POST` | `/receipt` | Create receipt metadata (form data `name`, `purchaseDate`, ...). At most 10,000 per user, then `409`. | Bearer |
+| `POST` | `/receipt/{id}/files` | Attach a file from file-vault (form field `file_id`). At most 50 per receipt, then `409`. | Bearer |
 | `PATCH` | `/receipt/{id}/files/{file_id}` | Rename an attached file, here and in file-vault (form field `name`, at most 255 characters). | Bearer |
 | `DELETE` | `/receipt/{id}/files/{file_id}` | Take a file off a receipt and delete it from file-vault. | Bearer |
 | `PUT` | `/receipt/{id}` | Replace a receipt's metadata (same form data as creating; a field left out is cleared). | Bearer |
@@ -217,7 +225,7 @@ The landing page reads no environment variables. It calls the services on relati
 | `GET` | `/file` | Stream file bytes by numeric ID. | Bearer |
 | `GET` | `/file/data` | Metadata for a single file. | Bearer |
 | `GET` | `/files/data/all` | Metadata of all the user's files. | Bearer |
-| `POST` | `/file` | Upload a picture or PDF of at most 50 MiB (query parameter `name`; form file `file_obj`). | Bearer |
+| `POST` | `/file` | Upload a picture or PDF of at most 50 MiB (query parameter `name`, at most 255 characters; form file `file_obj`). `413` when the user's storage is full, `503` when too many upload at once. | Bearer |
 | `PATCH` | `/file` | Rename a file by ID (form field `name`, at most 255 characters). | Bearer |
 | `DELETE` | `/file` | Delete file by ID. | Bearer |
 
@@ -258,7 +266,7 @@ What several of them have:
 |---------|----|
 | `http_requests_total`, `http_request_duration_seconds`, `http_response_body_bytes_total` by route pattern | All |
 | `http_requests_in_flight`, `http_request_body_bytes_total`, `http_requests_aborted_total`, `go_*`, `process_*` | The Go services |
-| `http_client_*`: calls to other services | authorization-server, file-vault, receipt-manager, config-store |
+| `http_client_*`: calls to other services | authorization-server, file-vault, receipt-manager, user-manager, config-store |
 | `token_checks_total` | file-vault, receipt-manager, config-store |
 | `db_query_*` by query, `db_pool_*` | The services with a database |
 | `metrics_read_errors_total`: scrapes that could not read Postgres or Valkey | All Go services but the gateway |
@@ -310,11 +318,31 @@ They need the metrics above, so they stay empty without the ServiceMonitors, unl
   ```
   This also deploys RustFS from its [official chart](https://github.com/rustfs/rustfs/tree/main/helm), with random keys and the bucket created. Its volume and keys stay after `helm uninstall`.
 
-  Valkey comes from its [official chart](https://github.com/valkey-io/valkey-helm). PostgreSQL has no official chart, so this chart runs the official `postgres` image itself; its volume stays after `helm uninstall`. Set `postgresql.auth.password` before the first install.
+  Valkey comes from its [official chart](https://github.com/valkey-io/valkey-helm). PostgreSQL has no official chart, so this chart runs the official `postgres` image itself; its volume stays after `helm uninstall`, and so does the Secret `<release>-postgresql` with its password. That is random unless you set `postgresql.auth.password`. A release that was installed with the old default, `postgres`, keeps it: change it with `ALTER USER`, set the value to the same, and restart the services.
+
+  Where the chart is rendered without access to the cluster, as Argo CD does, the generated passwords and keys would change each time. Supply them yourself there: `postgresql.auth.password`, `service_key.existingSecretName`, `rustfs.secret` and `authorization_server.hashingKey`.
 
   Chart 0.2.0 and older cannot be upgraded in place, because their PostgreSQL ran differently: dump the databases, delete the StatefulSet `<release>-postgresql`, upgrade, and restore.
 
-  The app is exposed with an HTTPRoute, so the cluster needs the [Gateway API](https://gateway-api.sigs.k8s.io/) and a Gateway. Set `route.parentRefs` to that Gateway and `route.host` to the host name; `route.extraHosts` takes a list of further ones. TLS is set up on the Gateway.
+  The app is exposed with an HTTPRoute, so the cluster needs the [Gateway API](https://gateway-api.sigs.k8s.io/) and a Gateway. Set `route.parentRefs` to that Gateway and `route.host` to the host name; `route.extraHosts` takes a list of further ones. TLS is set up on the Gateway. The time limit on uploads and downloads (`route.fileVaultTimeout`) needs Gateway API v1.2 or newer; set it to `""` with an older one.
+
+  Before opening the app to the internet, name the Gateway's HTTPS listener, or passwords can travel over plain HTTP. The names of the listeners are up to your Gateway. Count the proxies too: `trusted_proxies` is 1 for the Gateway alone, and one more for each proxy before it, such as Cloudflare. The Gateway's Service needs `externalTrafficPolicy: Local` to see the real addresses.
+  ```yaml
+  route:
+    host: receipts.example.com
+    parentRefs:
+      - name: lan
+        namespace: envoy-gateway-system
+        sectionName: https
+    httpsRedirect: # optional: sends plain HTTP to https
+      enabled: true
+      parentRefs:
+        - name: lan
+          namespace: envoy-gateway-system
+          sectionName: http
+  trusted_proxies: 1
+  max_accounts: 20 # 0 closes registration
+  ```
 
   Chart 0.3.0 and older used ingress-nginx. The `ingress` values are gone and are ignored if still set.
 
@@ -334,7 +362,7 @@ They need the metrics above, so they stay empty without the ServiceMonitors, unl
       credentials:
         existingSecretName: receipt-tracker-s3
   ```
-  Override other defaults in `values.yaml`, for example to point at a managed Postgres.
+  Override other defaults in `values.yaml`, for example to point at a managed Postgres. With `postgresql.enabled: false`, set `postgresql.auth` to that server's login, or name a Secret in the database settings of each service.
 
 ## Coding Standards & Tooling
 - `gofmt` and `go vet` must be clean; CI checks both for every backend service.

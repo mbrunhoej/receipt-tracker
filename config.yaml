@@ -6,6 +6,14 @@
 # How long a user stays signed in, in seconds. 0 means forever. A change applies to new logins.
 token_expire_seconds: 3600
 
+# How much each user can store, in MiB. Every file counts as at least 64 KiB. 0 means that nobody can
+# upload.
+storage_quota_mib: 500
+
+# How many accounts there can be. Once there are this many, nobody else can register; existing accounts
+# keep working. 0 closes registration. This times storage_quota_mib is the most that can be stored.
+max_accounts: 20
+
 # How long after the purchase the deadlines of a new receipt end, in months. This is what users
 # start with; each can change their own under Settings in the app. 0 leaves the date blank.
 receipt_defaults:

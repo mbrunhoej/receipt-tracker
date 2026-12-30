@@ -39,6 +39,8 @@ func TestRouteLabels(t *testing.T) {
 		{"BREW", "/token", 405, "/token"},
 		{"POST", "/introspect", 401, "/introspect"},
 		{"GET", "/introspect", 405, "/introspect"},
+		{"POST", "/logout", 200, "/logout"},
+		{"GET", "/logout", 405, "/logout"},
 		{"GET", "/token/", 404, "unmatched"},
 		{"BREW", "/nowhere", 404, "unmatched"},
 	})
@@ -47,7 +49,10 @@ func TestRouteLabels(t *testing.T) {
 // Metrics TC5
 func TestSeriesAreBounded(t *testing.T) {
 	assertBounded(t, newHandler(newGateway(t, serveUsers(nil)).url, &fakeStore{}),
-		func(i int) *http.Request { return loginRequest(fmt.Sprintf("user%d", i), testPassword) },
+		func(i int) *http.Request {
+			// Each from its own address, because one may not try this often.
+			return from(fmt.Sprintf("198.51.100.%d", i), loginRequest(fmt.Sprintf("user%d", i), testPassword))
+		},
 		func(i int) *http.Request { return introspectRequest(fmt.Sprintf("Bearer token%d", i)) },
 		func(i int) *http.Request { return postRequest(fmt.Sprintf("/path%d//x", i), "", "") },
 		func(i int) *http.Request {
@@ -100,11 +105,11 @@ func TestLoginResults(t *testing.T) {
 		{"too large", alice, postRequest("/token", formType, "a="+strings.Repeat("a", 64<<10)), nil, 413,
 			"unreadable", "", false},
 		{"invalid", alice, loginRequest("alice", ""), nil, 422, "invalid", "", false},
-		{"unknown user", alice, loginRequest("bob", testPassword), nil, 401, "unknown_user", "", false},
-		{"impossible user", alice, loginRequest("../bob", testPassword), nil, 401, "unknown_user", "", false},
+		{"unknown user", alice, loginRequest("bob", testPassword), nil, 401, "unknown_user", "", true},
+		{"impossible user", alice, loginRequest("../bob", testPassword), nil, 401, "unknown_user", "", true},
 		{"wrong password", alice, loginRequest("alice", "secret2"), nil, 401, "wrong_password", "", true},
 		{"password too long", alice, loginRequest("alice", strings.Repeat("a", 73)), nil, 401,
-			"wrong_password", "", false},
+			"wrong_password", "", true},
 		{"damaged hash", damaged, loginRequest("alice", testPassword), nil, 401, "unusable_hash", "", true},
 		{"user-manager is down", withExpiry(down), loginRequest("alice", testPassword), nil, 500,
 			"error", "find_user", false},

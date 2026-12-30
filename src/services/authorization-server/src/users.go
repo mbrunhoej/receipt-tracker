@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"common/metrics"
+	"common/servicekey"
 )
 
 // userManager is limited by the context of each request.
@@ -26,6 +27,7 @@ type user struct {
 // userClient looks users up in user-manager, through the gateway.
 type userClient struct {
 	gatewayURL string
+	serviceKey string
 }
 
 // GetUser never puts a response body in an error, because it can hold a password hash.
@@ -38,6 +40,7 @@ func (c userClient) GetUser(ctx context.Context, username string) (user, error) 
 	if err != nil {
 		return user{}, err
 	}
+	request.Header.Set(servicekey.Header, c.serviceKey)
 	response, err := userManager.Do(request)
 	if err != nil {
 		return user{}, err

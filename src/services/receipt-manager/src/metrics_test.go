@@ -110,6 +110,8 @@ func TestSaveResults(t *testing.T) {
 		{"missing receipt", update("99", "name=a"), nil, 404, "", nil, "not_found"},
 		{"another user's receipt", update("2", "name=a"), nil, 404, "", nil, "not_found"},
 		{"impossible id", update("x", "name=a"), nil, 404, "", nil, "not_found"},
+		// TC54
+		{"too many receipts", postForm(full), db.ErrTooManyReceipts, 409, "", nil, "too_many"},
 		{"create with a store failure", postForm(full), errStore, 500, "", nil, ""},
 		{"update with a store failure", update("1", full), errStore, 500, "", nil, ""},
 	} {
