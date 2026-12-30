@@ -25,10 +25,55 @@ refuses it: int64 alone would turn a mistake into 0, and a token lifetime of 0 m
 {{- end }}
 
 {{/*
+The name for a Secret of this chart. Stops if a setting names a Secret of the user's own that is called
+the same, because this chart would replace it. Takes the root and the name.
+*/}}
+{{- define "receipt-tracker.secretName" -}}
+{{- $name := index . 1 -}}
+{{- $values := (index . 0).Values -}}
+{{- with $values -}}
+{{- $own := dict "service_key.existingSecretName" .service_key.existingSecretName "postgresql.auth.existingSecretName" .postgresql.auth.existingSecretName -}}
+{{- if not .authorization_server.hashingKey.generate -}}
+{{- $_ := set $own "authorization_server.hashingKey.existingSecretName" .authorization_server.hashingKey.existingSecretName -}}
+{{- end -}}
+{{- if not .rustfs.enabled -}}
+{{- $_ := set $own "file_vault.object_storage.credentials.existingSecretName" .file_vault.object_storage.credentials.existingSecretName -}}
+{{- end -}}
+{{- range $key := list "config_store" "file_vault" "receipt_manager" "user_manager" -}}
+{{- $_ := set $own (printf "%s.database.credentials.existingSecretName" $key) (index $values $key).database.credentials.existingSecretName -}}
+{{- end -}}
+{{- range $setting, $value := $own -}}
+{{- if eq (toString $value) $name -}}
+{{- fail (printf "%s is %s, but this chart makes a Secret with that name: give yours another name" $setting $name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{ $name }}
+{{- end }}
+
+{{/*
+The generated SERVICE_KEY: the one this release already has, or else a random one. It is kept on upgrades,
+because a pod that is not restarted would still have the old one, and put into the values, so that both
+Secrets get the same. Chart 0.10.0 and older had it in the Secret <release>-service-key.
+*/}}
+{{- define "receipt-tracker.serviceKey" -}}
+{{- if not .Values.service_key.generated -}}
+{{- $key := "" -}}
+{{- range $name := list "authorization-server" "user-manager" (printf "%s-service-key" .Release.Name) -}}
+{{- $key = $key | default (((lookup "v1" "Secret" $.Release.Namespace $name).data | default dict).SERVICE_KEY | default "" | b64dec) -}}
+{{- end -}}
+{{- $_ := set .Values.service_key "generated" ($key | default (randAlphaNum 48)) -}}
+{{- end -}}
+{{ .Values.service_key.generated }}
+{{- end }}
+
+{{/*
 What authorization-server and user-manager share. It is not in their ConfigMaps, because the key is a
-secret and because a change here restarts the pods.
+secret and because a change here restarts the pods. Takes the root and the name of the application.
 */}}
 {{- define "receipt-tracker.loginEnv" -}}
+{{- $name := index . 1 -}}
+{{- with index . 0 -}}
 - name: SERVICE_KEY
   valueFrom:
     secretKeyRef:
@@ -36,11 +81,12 @@ secret and because a change here restarts the pods.
       name: {{ .Values.service_key.existingSecretName }}
       key: {{ .Values.service_key.existingSecretKey | default "SERVICE_KEY" }}
       {{- else }}
-      name: {{ .Release.Name }}-service-key
+      name: {{ $name }}
       key: SERVICE_KEY
       {{- end }}
 - name: TRUSTED_PROXIES
   value: {{ include "receipt-tracker.wholeNumber" .Values.trusted_proxies | quote }}
+{{- end }}
 {{- end }}
 
 {{/*
@@ -131,7 +177,7 @@ false
 
 {{- define "receipt-tracker.objectStorage.credentialsEnv" -}}
 {{- $credentials := .Values.file_vault.object_storage.credentials -}}
-{{- $secret := "file-vault-object-storage" -}}
+{{- $secret := "file-vault" -}}
 {{- $accessKey := "MINIO_ACCESS_KEY" -}}
 {{- $secretKey := "MINIO_SECRET_KEY" -}}
 {{- if .Values.rustfs.enabled -}}

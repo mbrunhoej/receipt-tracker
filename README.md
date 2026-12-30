@@ -320,6 +320,8 @@ They need the metrics above, so they stay empty without the ServiceMonitors, unl
 
   Valkey comes from its [official chart](https://github.com/valkey-io/valkey-helm). PostgreSQL has no official chart, so this chart runs the official `postgres` image itself; its volume stays after `helm uninstall`, and so does the Secret `<release>-postgresql` with its password. That is random unless you set `postgresql.auth.password`. A release that was installed with the old default, `postgres`, keeps it: change it with `ALTER USER`, set the value to the same, and restart the services.
 
+  Each application has one Secret with its own name, such as `file-vault`, that holds everything secret it needs, the database login included. Chart 0.10.0 and older had several, such as `file-vault-postgresql`; an upgrade keeps their values.
+
   Where the chart is rendered without access to the cluster, as Argo CD does, the generated passwords and keys would change each time. Supply them yourself there, from Secrets that you create or that a tool such as External Secrets makes:
 
   ```yaml

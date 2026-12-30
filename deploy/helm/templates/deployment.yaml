@@ -50,7 +50,7 @@ spec:
               name: {{ required $message .Values.authorization_server.hashingKey.existingSecretName }}
               key: {{ required $message .Values.authorization_server.hashingKey.secretKey }}
         {{- end }}
-        {{- include "receipt-tracker.loginEnv" . | nindent 8 }}
+        {{- include "receipt-tracker.loginEnv" (list . "authorization-server") | nindent 8 }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -126,7 +126,7 @@ spec:
             name: {{ .Values.file_vault.database.credentials.existingSecretName }}
         {{- else if not .Values.postgresql.auth.existingSecretName }}
         - secretRef:
-            name: file-vault-postgresql
+            name: file-vault
         {{- end }}
         env:
         {{- if and .Values.postgresql.auth.existingSecretName (not .Values.file_vault.database.credentials.existingSecretName) }}
@@ -175,13 +175,13 @@ spec:
             name: {{ .Values.user_manager.database.credentials.existingSecretName }}
         {{- else if not .Values.postgresql.auth.existingSecretName }}
         - secretRef:
-            name: user-manager-postgresql
+            name: user-manager
         {{- end }}
         env:
         {{- if and .Values.postgresql.auth.existingSecretName (not .Values.user_manager.database.credentials.existingSecretName) }}
         {{- include "receipt-tracker.postgresql.loginEnv" (list . "DATABASE_USERNAME" "DATABASE_PASSWORD") | nindent 8 }}
         {{- end }}
-        {{- include "receipt-tracker.loginEnv" . | nindent 8 }}
+        {{- include "receipt-tracker.loginEnv" (list . "user-manager") | nindent 8 }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -224,7 +224,7 @@ spec:
             name: {{ .Values.receipt_manager.database.credentials.existingSecretName }}
         {{- else if not .Values.postgresql.auth.existingSecretName }}
         - secretRef:
-            name: receipt-manager-postgresql
+            name: receipt-manager
         {{- end }}
         {{- if and .Values.postgresql.auth.existingSecretName (not .Values.receipt_manager.database.credentials.existingSecretName) }}
         env:
@@ -275,7 +275,7 @@ spec:
             name: {{ .Values.config_store.database.credentials.existingSecretName }}
         {{- else if not .Values.postgresql.auth.existingSecretName }}
         - secretRef:
-            name: config-store-postgresql
+            name: config-store
         {{- end }}
         env:
         {{- if and .Values.postgresql.auth.existingSecretName (not .Values.config_store.database.credentials.existingSecretName) }}

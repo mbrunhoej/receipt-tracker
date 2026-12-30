@@ -18,7 +18,7 @@ import yaml
 CHART, HELM = os.environ["CHART"], os.environ.get("HELM", "helm")
 STORAGE = "file_vault.object_storage."
 CREDENTIALS = STORAGE + "credentials."
-GENERATED = "receipt-tracker-rustfs-credentials"
+GENERATED = "receipt-tracker-rustfs"
 EXT = ["rustfs.enabled=false", STORAGE + "address=s3.example.com:9443"]
 KEYS = [CREDENTIALS + "access_key=AKtest", CREDENTIALS + "secret_key=SKtest"]
 EXT_OK = EXT + KEYS
@@ -43,6 +43,13 @@ TO_HTTPS = [REDIRECT + "enabled=true", REDIRECT + "parentRefs[0].name=lan",
 OWN_KEYS = ["rustfs.secret.generate=false", "rustfs.secret.existingSecret="]
 SHARED = ["postgresql.auth.existingSecretName=my-pg", LOGIN[0]]
 SHARED_KEY = "postgresql.auth.existingSecretPasswordKey="
+OWN_LOGIN = ".database.credentials.existingSecretName="
+OWN_SERVICE_KEY = "service_key.existingSecretName=my-key"
+# The values name a Secret of the user's own like one of the chart's.
+SAME_NAME = {"authorization-server": [SIGNING + "generate=false", SIGNING + "existingSecretName=authorization-server"],
+             "user-manager": ["user_manager" + OWN_LOGIN + "user-manager"]}
+DATABASE_KEYS = {"DATABASE_USERNAME", "DATABASE_PASSWORD"}
+STORAGE_KEYS = {"MINIO_ACCESS_KEY", "MINIO_SECRET_KEY"}
 
 
 def values_key(service):
@@ -152,6 +159,15 @@ RENDERS = {
     "shared without key, external database": ("rt", SHARED + [SHARED_KEY, NO_POSTGRES]),
     "no key": ("rt", [SHARED_KEY]),
     "shared external database": ("rt", SHARED + [NO_POSTGRES]),
+    "own login and service key": ("rt", ["user_manager" + OWN_LOGIN + "my-db", OWN_SERVICE_KEY]),
+    "own signing and service key": ("rt", [SIGNING + "generate=false", SIGNING + "existingSecretName=my-signing",
+                                           OWN_SERVICE_KEY]),
+    "external and shared": ("rt", EXT_OK + SHARED),
+    "external and own login": ("rt", EXT_OK + ["file_vault" + OWN_LOGIN + "my-db"]),
+} | {
+    f"same name, {name}": ("rt", values) for name, values in SAME_NAME.items()
+} | {
+    f"same name, {name}, own service key": ("rt", values + [OWN_SERVICE_KEY]) for name, values in SAME_NAME.items()
 } | {
     f"shared, {service} secret": ("rt", SHARED + [
         values_key(service) + ".database.credentials.existingSecretName=my-db"]) for service in SERVICES
@@ -328,6 +344,18 @@ class Cluster(BaseHTTPRequestHandler):
         "old": {"rt-postgresql": {"POSTGRES_USER": "postgres", "POSTGRES_PASSWORD": "postgres"},
                 "rt-service-key": {"SERVICE_KEY": "kept-service-key"}, "authorization-server": {"HASHING_KEY": "123"}},
         "volume": {}, "empty": {}}
+    secrets["old-names"] = secrets["old"] | {
+        "receipt-tracker-rustfs-credentials": {"RUSTFS_ACCESS_KEY": "old-access", "RUSTFS_SECRET_KEY": "old-secret"}}
+    secrets["new-names"] = {
+        "rt-postgresql": {"POSTGRES_USER": "postgres", "POSTGRES_PASSWORD": "new-password"},
+        "authorization-server": {"HASHING_KEY": "456", "SERVICE_KEY": "new-service-key"},
+        "user-manager": {"DATABASE_USERNAME": "postgres", "DATABASE_PASSWORD": "new-password",
+                         "SERVICE_KEY": "new-service-key"},
+        "receipt-tracker-rustfs": {"RUSTFS_ACCESS_KEY": "new-access", "RUSTFS_SECRET_KEY": "new-secret"}}
+    secrets["both-names"] = secrets["old-names"] | secrets["new-names"]
+    for name in ("user-manager", "authorization-server"):
+        secrets[f"only-{name}"] = {"rt-postgresql": secrets["old"]["rt-postgresql"],
+                                   name: {"SERVICE_KEY": f"key-of-{name}"}}
 
     def do_GET(self):
         _, _, state, path = self.path.split("?")[0].split("/", 3)
@@ -405,7 +433,8 @@ CLUSTERS = {
     "first install": ("empty", []),
     "shared, volume": ("volume", SHARED),
     "shared, upgrade": ("old", SHARED),
-}
+} | {state: (state, []) for state in ("old-names", "new-names", "both-names", "only-user-manager",
+                                     "only-authorization-server")}
 RESULTS |= {name: pool.submit(helm_in, state, values) for name, (state, values) in CLUSTERS.items()}
 
 
@@ -651,10 +680,12 @@ class ChartTest(unittest.TestCase):
                 docs = self.docs(name)
                 settings = self.settings(docs)
                 self.assertEqual((settings["MINIO_ADDRESS"], settings["MINIO_SECURE"]), (address, secure))
-                self.assertEqual(decoded(self.named(docs, "Secret", "file-vault-object-storage")),
-                                 {"MINIO_ACCESS_KEY": "AKtest", "MINIO_SECRET_KEY": "SKtest"})
+                user, password = self.login(docs, "rt-postgresql", "POSTGRES", "USER")
+                self.assertEqual(decoded(self.named(docs, "Secret", "file-vault")),
+                                 {"MINIO_ACCESS_KEY": "AKtest", "MINIO_SECRET_KEY": "SKtest",
+                                  "DATABASE_USERNAME": user, "DATABASE_PASSWORD": password})
                 self.assert_storage_env(self.container(docs, "rt-file-vault", "file-vault"),
-                                        "file-vault-object-storage", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY")
+                                        "file-vault", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY")
                 pod = self.named(docs, "Deployment", "rt-file-vault")["spec"]["template"]["spec"]
                 self.assertFalse(pod.get("initContainers"))
                 self.assertNotIn("rustfs", yaml.safe_dump(docs).lower())
@@ -820,7 +851,7 @@ class ChartTest(unittest.TestCase):
                 [secret] = env_from(self.postgres(docs)[1], "secretRef")
                 self.assertEqual(self.login(docs, secret, "POSTGRES", "USER"), expected)
                 for service in SERVICES:
-                    self.assertEqual(self.login(docs, f"{service}-postgresql"), expected, service)
+                    self.assertEqual(self.login(docs, service), expected, service)
         found = []
         for name in ("default", "again", "empty password", "receipt-tracker"):
             with self.subTest(name):
@@ -830,7 +861,7 @@ class ChartTest(unittest.TestCase):
                 self.assertEqual(user, "postgres")
                 self.assertRegex(password, r"^[A-Za-z0-9]{40}$")
                 for service in SERVICES:
-                    self.assertEqual(self.login(docs, f"{service}-postgresql"), (user, password), service)
+                    self.assertEqual(self.login(docs, service), (user, password), service)
                 found.append(password)
         self.assertEqual(len(set(found)), 4)
 
@@ -841,10 +872,10 @@ class ChartTest(unittest.TestCase):
                 secrets = self.names(docs, "Secret")
                 self.assertNotIn("my-db", secrets)
                 for service in SERVICES:
-                    own = f"{service}-postgresql"
                     self.assertEqual(env_from(self.container(docs, f"rt-{service}", service), "secretRef"),
-                                     ["my-db" if service == changed else own])
-                    self.assertEqual(own in secrets, service != changed, own)
+                                     ["my-db" if service == changed else service])
+                    # user-manager keeps its Secret, for the service key.
+                    self.assertEqual(service in secrets, service != changed or service == "user-manager", service)
                 [secret] = env_from(self.postgres(docs)[1], "secretRef")
                 self.assertIn(secret, secrets)
 
@@ -854,7 +885,7 @@ class ChartTest(unittest.TestCase):
         for kind in ("StatefulSet", "Service", "Secret"):
             self.assertNotIn("rt-postgresql", self.names(docs, kind), kind)
         for service in SERVICES:
-            self.assertEqual(self.login(docs, f"{service}-postgresql"), ("app", "secret"), service)
+            self.assertEqual(self.login(docs, service), ("app", "secret"), service)
 
     def test_tc27_route_parent_refs(self):
         before, after = (self.named(self.docs(name), "HTTPRoute", "rt")["spec"]
@@ -1475,16 +1506,17 @@ class ChartTest(unittest.TestCase):
         return {c["name"]: e["valueFrom"]["secretKeyRef"] for d in docs if d["kind"] in ("Deployment", "StatefulSet")
                 for c in containers(d) for e in c.get("env") or [] if e["name"] == "SERVICE_KEY"}
 
-    def test_tc67_service_key_is_generated(self):  # TC67
-        keys = []
+    def test_tc67_service_key_is_generated(self):  # TC67, TC110
+        keys, users = [], ("authorization-server", "user-manager")
         for name in ("default", "again", "receipt-tracker"):
             with self.subTest(name):
-                docs, secret = self.docs(name), f"{RENDERS[name][0]}-service-key"
-                key = decoded(self.named(docs, "Secret", secret))["SERVICE_KEY"]
+                docs = self.docs(name)
+                key, other = (decoded(self.named(docs, "Secret", user))["SERVICE_KEY"] for user in users)
+                self.assertEqual(key, other)
                 self.assertRegex(key, r"^[A-Za-z0-9]{40,}$")
-                self.assertEqual(self.service_key_refs(docs), dict.fromkeys(
-                    ("authorization-server", "user-manager"), {"name": secret, "key": "SERVICE_KEY"}))
-                others = [d for d in docs if (d["kind"], d["metadata"]["name"]) != ("Secret", secret)]
+                self.assertEqual(self.service_key_refs(docs),
+                                 {user: {"name": user, "key": "SERVICE_KEY"} for user in users})
+                others = [d for d in docs if d["kind"] != "Secret" or d["metadata"]["name"] not in users]
                 text = yaml.safe_dump(others, width=10**6)
                 for form in (key, base64.b64encode(key.encode()).decode()):
                     self.assertNotIn(form, text)
@@ -1549,10 +1581,11 @@ class ChartTest(unittest.TestCase):
                 docs = self.docs(name)
                 self.assertEqual(self.login(docs, "rt-postgresql", "POSTGRES", "USER"), ("postgres", expected))
                 for service in SERVICES:
-                    self.assertEqual(self.login(docs, f"{service}-postgresql"), ("postgres", expected), service)
+                    self.assertEqual(self.login(docs, service), ("postgres", expected), service)
         docs = self.docs("upgrade")
         self.assertEqual(decoded(self.named(docs, "Secret", "authorization-server"))["HASHING_KEY"], "123")
-        self.assertEqual(decoded(self.named(docs, "Secret", "rt-service-key"))["SERVICE_KEY"], "kept-service-key")
+        for name in ("authorization-server", "user-manager"):
+            self.assertEqual(decoded(self.named(docs, "Secret", name))["SERVICE_KEY"], "kept-service-key", name)
         for name in ("first install", "volume not used"):
             with self.subTest(name):
                 self.assertRegex(self.login(self.docs(name), "rt-postgresql", "POSTGRES", "USER")[1], r"^\w{40}$")
@@ -1569,7 +1602,8 @@ class ChartTest(unittest.TestCase):
 
     def test_tc77_signing_key_from_an_existing_secret(self):  # TC77
         docs = self.docs("own signing key")
-        self.assertFalse({"my-signing", "authorization-server"} & set(self.names(docs, "Secret")))
+        self.assertNotIn("my-signing", self.names(docs, "Secret"))
+        self.assertEqual(set(decoded(self.named(docs, "Secret", "authorization-server"))), {"SERVICE_KEY"})
         server = self.container(docs, "rt-authorization-server", "authorization-server")
         self.assertEqual(env_from(server, "secretRef"), [])
         self.assertEqual([e["valueFrom"] for e in server["env"] if e["name"] == "HASHING_KEY"],
@@ -1649,10 +1683,11 @@ class ChartTest(unittest.TestCase):
 
     def test_tc102_shared_secret_replaces_the_generated_ones(self):  # TC102
         docs, before = self.docs("shared"), ids(self.docs("default"))
-        removed = {"rt-postgresql", *(f"{service}-postgresql" for service in SERVICES)}
+        removed = {"rt-postgresql", "file-vault", "receipt-manager", "config-store"}
         gone = [("Secret", "shop", name) for name in removed]
         self.assertLessEqual(set(gone), set(before))
         self.assertEqual(ids(docs), [i for i in before if i not in gone])
+        self.assertFalse(DATABASE_KEYS & set(decoded(self.named(docs, "Secret", "user-manager"))))
         used = set()
         for container in (c for d in docs if d["kind"] in ("Deployment", "StatefulSet") for c in containers(d)):
             used |= set(env_from(container, "secretRef"))
@@ -1724,6 +1759,108 @@ class ChartTest(unittest.TestCase):
         for name in ("file-vault", "create-bucket"):
             self.assert_storage_env(self.container(docs, "receipt-tracker-file-vault", name), storage,
                                     "RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY")
+
+    def secret_keys(self, name):
+        """The keys of every rendered Secret, by its name. None may be empty."""
+        found = {d["metadata"]["name"]: set(decoded(d)) for d in self.docs(name) if d["kind"] == "Secret"}
+        self.assertEqual([secret for secret, keys in found.items() if not keys], [], name)
+        return found
+
+    def secret_refs(self, docs):
+        """(workload, Secret, key) of every reference in a container. The key is None for a whole Secret."""
+        for doc in docs:
+            if doc["kind"] in ("Pod", "Deployment", "StatefulSet", "DaemonSet", "Job"):
+                for container in containers(doc):
+                    for secret in env_from(container, "secretRef"):
+                        yield doc["metadata"]["name"], secret, None
+                    for variable in container.get("env") or []:
+                        ref = (variable.get("valueFrom") or {}).get("secretKeyRef")
+                        if ref:
+                            yield doc["metadata"]["name"], ref["name"], ref["key"]
+
+    def test_tc108_one_secret_for_each_application(self):  # TC108
+        for name in ("default", "receipt-tracker"):
+            with self.subTest(name):
+                release = RENDERS[name][0]
+                self.assertEqual(self.secret_keys(name), dict.fromkeys(SERVICES, DATABASE_KEYS) | {
+                    "authorization-server": {"HASHING_KEY", "SERVICE_KEY"},
+                    "user-manager": DATABASE_KEYS | {"SERVICE_KEY"},
+                    f"{release}-postgresql": {"POSTGRES_USER", "POSTGRES_PASSWORD"},
+                    "receipt-tracker-rustfs": {"RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY"}})
+                old = {f"{release}-service-key", "file-vault-object-storage", "receipt-tracker-rustfs-credentials",
+                       *(f"{service}-postgresql" for service in SERVICES)}
+                self.assertEqual(old & {secret for _, secret, _ in self.secret_refs(self.docs(name))}, set())
+
+    def test_tc109_references_and_secrets_match(self):  # TC109
+        for name in ("default", "login", "external", "external database login", "own service key", "own signing key",
+                     "shared", *(f"{service} secret" for service in SERVICES)):
+            with self.subTest(name):
+                rendered, refs = self.secret_keys(name), list(self.secret_refs(self.docs(name)))
+                own = {value.split("=")[1] for value in RENDERS[name][1] if "existingSecretName=" in value}
+                self.assertEqual([ref for ref in refs if ref[1] not in own and (
+                    ref[1] not in rendered or ref[2] and ref[2] not in rendered[ref[1]])], [])
+                self.assertEqual(set(rendered) - {secret for _, secret, _ in refs}, set(), "unused")
+                for component in COMPONENTS:
+                    allowed = own | {component} | ({GENERATED} if component == "file-vault" else set())
+                    self.assertLessEqual({s for user, s, _ in refs if user == f"rt-{component}"}, allowed, component)
+
+    def test_tc111_secrets_hold_only_what_is_generated(self):  # TC111
+        service_key, login = {"SERVICE_KEY"}, DATABASE_KEYS
+        for name, expected in (
+                ("user-manager secret", {"user-manager": service_key}),
+                ("own service key", {"authorization-server": {"HASHING_KEY"}, "user-manager": login}),
+                ("own signing key", {"authorization-server": service_key}),
+                ("own login and service key", {"authorization-server": {"HASHING_KEY"}, "user-manager": None}),
+                ("own signing and service key", {"authorization-server": None, "user-manager": login}),
+                *((name, {"user-manager": service_key, "file-vault": None, "receipt-manager": None,
+                          "config-store": None})
+                  for name in ("shared", "shared external database", "external database with secrets"))):
+            with self.subTest(name):
+                found = self.secret_keys(name)
+                self.assertEqual({secret: found.get(secret) for secret in expected}, expected)
+        docs = self.docs("user-manager secret")
+        self.assertEqual(env_from(self.container(docs, "rt-user-manager", "user-manager"), "secretRef"), ["my-db"])
+        self.assertEqual(self.service_key_refs(docs)["user-manager"], {"name": "user-manager", "key": "SERVICE_KEY"})
+
+    def test_tc112_external_storage_login_is_in_the_secret_of_file_vault(self):  # TC112
+        for name, expected in (("external", DATABASE_KEYS | STORAGE_KEYS), ("external and shared", STORAGE_KEYS),
+                               ("external and own login", STORAGE_KEYS), ("external secret", DATABASE_KEYS)):
+            with self.subTest(name):
+                self.assertEqual(self.secret_keys(name)["file-vault"], expected)
+                if STORAGE_KEYS <= expected:
+                    self.assert_storage_env(self.container(self.docs(name), "rt-file-vault", "file-vault"),
+                                            "file-vault", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY")
+
+    def test_tc113_own_secret_with_a_name_of_the_chart(self):  # TC113
+        for name, setting in (("authorization-server", SIGNING + "existingSecretName"),
+                              ("user-manager", "user_manager.database.credentials.existingSecretName")):
+            with self.subTest(name):
+                self.assert_fails(f"same name, {name}", setting)
+                docs = self.docs(f"same name, {name}, own service key")
+                self.assertNotIn(name, self.names(docs, "Secret"))
+                self.assertIn((f"rt-{name}", name), [ref[:2] for ref in self.secret_refs(docs)])
+
+    def test_tc114_upgrades_keep_what_is_in_old_and_new_secrets(self):  # TC114
+        # The signing key, the service key, the database password and the start of the RustFS keys.
+        for name, signing, service_key, password, storage in (
+                ("old-names", "123", "kept-service-key", "postgres", "old"),
+                ("new-names", "456", "new-service-key", "new-password", "new"),
+                ("both-names", "456", "new-service-key", "new-password", "new"),
+                ("only-user-manager", None, "key-of-user-manager", "postgres", None),
+                ("only-authorization-server", None, "key-of-authorization-server", "postgres", None)):
+            with self.subTest(name):
+                docs = self.docs(name)
+                server, users, rustfs = (self.named(docs, "Secret", secret) for secret in (
+                    "authorization-server", "user-manager", GENERATED))
+                self.assertEqual([decoded(d)["SERVICE_KEY"] for d in (server, users)], [service_key] * 2)
+                self.assertEqual(self.login(docs, "rt-postgresql", "POSTGRES", "USER"), ("postgres", password))
+                for service in SERVICES:
+                    self.assertEqual(self.login(docs, service), ("postgres", password), service)
+                self.assertEqual(rustfs["metadata"]["annotations"]["helm.sh/resource-policy"], "keep")
+                if signing:
+                    self.assertEqual(decoded(server)["HASHING_KEY"], signing)
+                    self.assertEqual(decoded(rustfs), {"RUSTFS_ACCESS_KEY": f"{storage}-access",
+                                                       "RUSTFS_SECRET_KEY": f"{storage}-secret"})
 
 
 if __name__ == "__main__":
