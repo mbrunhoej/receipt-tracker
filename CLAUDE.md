@@ -82,5 +82,5 @@ Functional:
 - CI builds images only on `main`, but the default branch is `initial`. The workflows also reference `Dockerfile` while the files are named `dockerfile`.
 
 Helm chart:
-- The signing key is regenerated on every upgrade.
+- The published images date from July 2025, before the services were rewritten in Go, and config-store has none, so the chart's default images do not work until CI publishes new ones.
 - No workflow builds the landing-page image.

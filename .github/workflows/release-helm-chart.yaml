@@ -24,6 +24,9 @@ jobs:
       - name: Template Helm chart (optional validation)
         run: helm template receipt-tracker deploy/helm -f deploy/helm/values.yaml
 
+      - name: Test the rendered Helm chart
+        run: bash deploy/tests/helm/render.sh
+
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v1
         with:

@@ -2,7 +2,7 @@ apiVersion: v2
 name: receipt-tracker
 description: A simple system to track recipts and warranties
 type: application
-version: 0.1.61
+version: 0.2.0
 appVersion: "0.1.0"
 dependencies:
   - name: postgresql
@@ -17,3 +17,9 @@ dependencies:
     condition: valkey.enabled
     tags:
       - cache
+  - name: rustfs
+    repository: https://charts.rustfs.com
+    version: 1.1.0
+    condition: rustfs.enabled
+    tags:
+      - object-storage

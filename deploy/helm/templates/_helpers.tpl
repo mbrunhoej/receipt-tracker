@@ -21,3 +21,70 @@ refuses it: int64 alone would turn a mistake into 0, and a token lifetime of 0 m
 {{ . }}
 {{- end -}}
 {{- end }}
+
+{{/*
+Object storage: the RustFS subchart if it is enabled, otherwise the external S3 service in
+file_vault.object_storage. Names and ports come from the subchart's own templates and values, so they
+stay right when those are overridden.
+*/}}
+{{- define "receipt-tracker.objectStorage.address" -}}
+{{- $address := tpl (.Values.file_vault.object_storage.address | default "") . -}}
+{{- if .Values.rustfs.enabled -}}
+{{- if $address -}}
+{{- fail "file_vault.object_storage.address is for an external S3 service: set rustfs.enabled to false to use it, or leave it empty to use RustFS" -}}
+{{- end -}}
+{{- $rustfs := .Subcharts.rustfs -}}
+{{ include "rustfs.fullname" $rustfs }}-svc.{{ .Release.Namespace }}.svc.cluster.local:{{ $rustfs.Values.service.endpoint.port }}
+{{- else -}}
+{{- if not $address -}}
+{{- fail "rustfs.enabled is false, so file_vault.object_storage.address must name an external S3 service" -}}
+{{- end -}}
+{{- if contains "/" $address -}}
+{{- fail "file_vault.object_storage.address must be a host and optional port, without https:// or a path; use file_vault.object_storage.secure to choose HTTPS" -}}
+{{- end -}}
+{{ $address }}
+{{- end -}}
+{{- end }}
+
+{{- define "receipt-tracker.objectStorage.secure" -}}
+{{- if .Values.rustfs.enabled -}}
+false
+{{- else -}}
+{{ tpl (toString .Values.file_vault.object_storage.secure) . }}
+{{- end -}}
+{{- end }}
+
+{{- define "receipt-tracker.objectStorage.credentialsEnv" -}}
+{{- $credentials := .Values.file_vault.object_storage.credentials -}}
+{{- $secret := "file-vault-object-storage" -}}
+{{- $accessKey := "MINIO_ACCESS_KEY" -}}
+{{- $secretKey := "MINIO_SECRET_KEY" -}}
+{{- if .Values.rustfs.enabled -}}
+{{- $secret = include "rustfs.secretName" .Subcharts.rustfs -}}
+{{- $accessKey = "RUSTFS_ACCESS_KEY" -}}
+{{- $secretKey = "RUSTFS_SECRET_KEY" -}}
+{{- else if $credentials.existingSecretName -}}
+{{- $secret = $credentials.existingSecretName -}}
+{{- $accessKey = $credentials.existingSecretAccessKey | default $accessKey -}}
+{{- $secretKey = $credentials.existingSecretSecretKey | default $secretKey -}}
+{{- end -}}
+- name: MINIO_ACCESS_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: {{ $accessKey }}
+- name: MINIO_SECRET_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: {{ $secretKey }}
+{{- end }}
+
+{{/*
+Changes with the settings and with credentials given as values, but not with the content of a Secret
+that already exists.
+*/}}
+{{- define "receipt-tracker.objectStorage.checksum" -}}
+{{- $storage := .Values.file_vault.object_storage -}}
+{{- list (include "receipt-tracker.objectStorage.address" .) (include "receipt-tracker.objectStorage.secure" .) $storage .Values.rustfs.secret | toJson | sha256sum -}}
+{{- end }}

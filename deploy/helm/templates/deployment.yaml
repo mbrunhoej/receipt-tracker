@@ -58,7 +58,40 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: {{ .Release.Name }}-file-vault
+      annotations:
+        # Environment variables are read only at startup, so new settings must restart the pods.
+        checksum/object-storage: {{ include "receipt-tracker.objectStorage.checksum" . }}
     spec:
+      {{- if .Values.rustfs.enabled }}
+      initContainers:
+      # Waits for RustFS and creates the bucket. The RustFS image contains its client, rc.
+      - name: create-bucket
+        image: {{ .Values.rustfs.image.rustfs.repository }}:{{ .Values.rustfs.image.rustfs.tag | default .Subcharts.rustfs.Chart.AppVersion }}
+        imagePullPolicy: {{ .Values.rustfs.image.rustfs.pullPolicy }}
+        command:
+        - sh
+        - -c
+        - |
+          until rc --quiet alias set storage "http://$MINIO_ADDRESS" "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" &&
+            rc bucket create "storage/$MINIO_BUCKET_NAME" --ignore-existing; do
+            echo "RustFS is not ready yet, trying again"
+            sleep 3
+          done
+        securityContext:
+          runAsUser: 10001
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: HOME
+          value: /tmp
+        {{- include "receipt-tracker.objectStorage.credentialsEnv" . | nindent 8 }}
+        envFrom:
+        - configMapRef:
+            name: {{ .Release.Name }}-file-vault
+      {{- end }}
       containers:
       - name: file-vault
         image: {{ .Values.file_vault.image.registry }}/{{ .Values.file_vault.image.name }}:{{ .Values.file_vault.image.tag }}
@@ -83,13 +116,8 @@ spec:
         - secretRef:
             name: {{ .Values.file_vault.database.credentials.existingSecretName }}
         {{- end }}
-        {{- if eq .Values.file_vault.object_storage.credentials.existingSecretName "" }}
-        - secretRef:
-            name: file-vault-object-storage
-        {{- else }}
-        - secretRef:
-            name: {{ .Values.file_vault.object_storage.credentials.existingSecretName }}
-        {{- end }}
+        env:
+        {{- include "receipt-tracker.objectStorage.credentialsEnv" . | nindent 8 }}
 ---
 apiVersion: apps/v1
 kind: Deployment

@@ -24,10 +24,9 @@ data:
   DATABASE_ADDRESS: {{ tpl .Values.file_vault.database.address . | quote }}
   DATABASE_PORT: {{ tpl (quote .Values.file_vault.database.port) . }}
   MINIO_BUCKET_NAME: {{ tpl .Values.file_vault.object_storage.bucket_name . | quote }}
-  MINIO_ADDRESS: {{ tpl (quote .Values.file_vault.object_storage.address) . }}
-  MINIO_SECURE: {{ tpl (quote .Values.file_vault.object_storage.secure) . }}
+  MINIO_ADDRESS: {{ include "receipt-tracker.objectStorage.address" . | quote }}
+  MINIO_SECURE: {{ include "receipt-tracker.objectStorage.secure" . | quote }}
   GATEWAY_URL: http://{{ .Release.Name }}-gateway.{{ .Release.Namespace }}.svc.cluster.local:80
-  MAX_FILES_PER_PRODUCT: {{ tpl (quote .Values.file_vault.max_files_per_product) . }}
 ---
 apiVersion: v1
 kind: ConfigMap

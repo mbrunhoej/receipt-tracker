@@ -14,21 +14,29 @@ file_vault:
 
   database:
     name: file_vault
-    address: receipt-tracker-postgresql.{{ .Release.Namespace }}.svc.cluster.local
+    address: "{{ .Release.Name }}-postgresql.{{ .Release.Namespace }}.svc.cluster.local"
     port: 5432
     credentials: 
       existingSecretName: ""
       existingSecretUsernameKey: ""
       existingSecretPasswordKey: ""
 
+  # Where the files are kept. By default that is the RustFS deployed with this chart (see rustfs
+  # below), and only bucket_name applies. To use an external S3 service instead, set rustfs.enabled
+  # to false and fill in the rest. An external bucket must exist already.
   object_storage:
-    credentials: 
-      existingSecretName: ""
-      existingSecretAccessKey: ""
-      existingSecretSecretKey: ""
     bucket_name: receipt-tracker
-    address: localhost:9000
-    secure: false
+    # Host and optional port, without https://, such as s3.eu-west-1.amazonaws.com.
+    address: ""
+    # Whether to use HTTPS.
+    secure: true
+    # Either name a Secret and the keys in it, or give the credentials here.
+    credentials:
+      existingSecretName: ""
+      existingSecretAccessKey: MINIO_ACCESS_KEY
+      existingSecretSecretKey: MINIO_SECRET_KEY
+      access_key: ""
+      secret_key: ""
 
   service:
     enabled: true
@@ -52,7 +60,7 @@ user_manager:
 
   database:
     name: user-manager
-    address: receipt-tracker-postgresql.{{ .Release.Namespace }}.svc.cluster.local
+    address: "{{ .Release.Name }}-postgresql.{{ .Release.Namespace }}.svc.cluster.local"
     port: 5432
     credentials: 
       existingSecretName: ""
@@ -91,7 +99,7 @@ config_store:
 
   database:
     name: config_store
-    address: receipt-tracker-postgresql.{{ .Release.Namespace }}.svc.cluster.local
+    address: "{{ .Release.Name }}-postgresql.{{ .Release.Namespace }}.svc.cluster.local"
     port: 5432
     credentials: 
       existingSecretName: ""
@@ -119,7 +127,7 @@ receipt_manager:
 
   database:
     name: receipt-manager
-    address: receipt-tracker-postgresql.{{ .Release.Namespace }}.svc.cluster.local
+    address: "{{ .Release.Name }}-postgresql.{{ .Release.Namespace }}.svc.cluster.local"
     port: 5432
     credentials: 
       existingSecretName: ""
@@ -189,8 +197,18 @@ landingPage:
     port: 80
     nodePort:
 
+global:
+  security:
+    # The Bitnami charts refuse images from any other repository, bitnamilegacy included, without this.
+    allowInsecureImages: true
+
+# Bitnami moved the images of these chart versions from bitnami to bitnamilegacy, where they get no
+# more updates.
 postgresql:
   enabled: true
+
+  image:
+    repository: bitnamilegacy/postgresql
 
   auth:
     username: postgres
@@ -203,6 +221,9 @@ postgresql:
 
 valkey:
   enabled: true
+
+  image:
+    repository: bitnamilegacy/valkey
 
   architecture: standalone
 
@@ -219,3 +240,38 @@ valkey:
       ports:
         valkey: 6379
         sentinel: 26379
+
+# The official RustFS chart: https://github.com/rustfs/rustfs/tree/main/helm. All its values can be
+# set here. Set enabled to false to use an external S3 service (file_vault.object_storage).
+rustfs:
+  enabled: true
+
+  # One pod with one volume.
+  mode:
+    standalone:
+      enabled: true
+    distributed:
+      enabled: false
+
+  secret:
+    # Creates the Secret named below with random keys, and keeps them on upgrades. Set it to false to
+    # supply that Secret yourself, with the keys RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY. Do so if
+    # the chart is rendered without access to the cluster, as Argo CD does: the keys would change
+    # each time.
+    generate: true
+    existingSecret: receipt-tracker-rustfs-credentials
+
+  storageclass:
+    # Empty means the default storage class of the cluster.
+    name: ""
+    dataStorageSize: 10Gi
+
+  config:
+    rustfs:
+      console_enable: "false"
+      # Empty means that logs go to the pod's output instead of a volume.
+      obs_log_directory: ""
+
+  # Only file-vault uses RustFS, so it is not reachable from outside the cluster.
+  ingress:
+    enabled: false

@@ -241,12 +241,30 @@ The gateway forwards requests of the form `/{service}/…` to the host/port list
 
 ## Deployment
 - **Docker**: Each service includes a `dockerfile`. The Go images need `src/common`, so build them from the repository root with `docker build -f src/services/<service>/dockerfile src`. The Makefile orchestrates local containers for gateway, landing page, and nginx.
-- **Helm Chart (`deploy/helm`)**: Bakes in deployments, services, config maps, secrets, and supporting charts (PostgreSQL, Valkey). Basic usage:
+- **Helm Chart (`deploy/helm`)**: Bakes in deployments, services, config maps, secrets, and supporting charts (PostgreSQL, Valkey, RustFS). Basic usage:
   ```bash
   helm dependency update deploy/helm
   helm install receipt-tracker deploy/helm --namespace receipt-tracker --create-namespace
   ```
-  Override defaults in `values.yaml` to point at managed Postgres/S3-compatible storage instances and supply secure secrets (`authorization_server.hashingKey` etc.).
+  This also deploys RustFS from its [official chart](https://github.com/rustfs/rustfs/tree/main/helm), with random keys and the bucket created. Its volume and keys stay after `helm uninstall`.
+
+  To use an external S3 service instead, create the bucket and a Secret with the credentials, and install with these values:
+  ```bash
+  kubectl create secret generic receipt-tracker-s3 --namespace receipt-tracker \
+    --from-literal=MINIO_ACCESS_KEY=<access key> --from-literal=MINIO_SECRET_KEY=<secret key>
+  ```
+  ```yaml
+  rustfs:
+    enabled: false
+  file_vault:
+    object_storage:
+      address: s3.eu-west-1.amazonaws.com # host and optional port, without https://
+      secure: true
+      bucket_name: my-receipts
+      credentials:
+        existingSecretName: receipt-tracker-s3
+  ```
+  Override other defaults in `values.yaml`, for example to point at a managed Postgres.
 
 ## Coding Standards & Tooling
 - `gofmt` and `go vet` must be clean; CI checks both for every backend service.
