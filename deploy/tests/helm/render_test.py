@@ -305,7 +305,10 @@ def defined_metrics():
 
 
 class Cluster(BaseHTTPRequestHandler):
-    """The little of the Kubernetes API that lookup needs. The names after /at/ in the address are its content."""
+    """The little of the Kubernetes API that Helm needs. The names after /at/ in the address are its content."""
+    # Helm 4 refuses to render a kind that the cluster does not know.
+    kinds = {"v1": ("ConfigMap", "PersistentVolumeClaim", "Pod", "Secret", "Service", "ServiceAccount"),
+             "apps/v1": ("Deployment", "StatefulSet"), "gateway.networking.k8s.io/v1": ("HTTPRoute",)}
     secrets = {
         "old": {"rt-postgresql": {"POSTGRES_USER": "postgres", "POSTGRES_PASSWORD": "postgres"},
                 "rt-service-key": {"SERVICE_KEY": "kept-service-key"}, "authorization-server": {"HASHING_KEY": "123"}},
@@ -315,21 +318,27 @@ class Cluster(BaseHTTPRequestHandler):
         _, _, state, path = self.path.split("?")[0].split("/", 3)
         kind, name = path.split("/")[-2:] if "/" in path else ("", path)
         found = None
+        # Helm refuses to take over objects that do not belong to the release.
+        metadata = {"name": name, "namespace": "shop", "labels": {"app.kubernetes.io/managed-by": "Helm"},
+                    "annotations": {"meta.helm.sh/release-name": "rt", "meta.helm.sh/release-namespace": "shop"}}
+        version = path.removeprefix("apis/").removeprefix("api/")
         if path == "version":
             found = {"major": "1", "minor": "33", "gitVersion": "v1.33.0"}
         elif path == "api":
             found = {"kind": "APIVersions", "versions": ["v1"]}
         elif path == "apis":
-            found = {"kind": "APIGroupList", "apiVersion": "v1", "groups": []}
-        elif path == "api/v1":
-            found = {"kind": "APIResourceList", "groupVersion": "v1", "resources": [
-                {"name": name, "singularName": "", "namespaced": True, "kind": kind, "verbs": ["get"]}
-                for name, kind in (("secrets", "Secret"), ("persistentvolumeclaims", "PersistentVolumeClaim"))]}
+            found = {"kind": "APIGroupList", "apiVersion": "v1", "groups": [
+                {"name": group.split("/")[0], "versions": [{"groupVersion": group, "version": "v1"}],
+                 "preferredVersion": {"groupVersion": group, "version": "v1"}} for group in self.kinds if "/" in group]}
+        elif version in self.kinds:
+            found = {"kind": "APIResourceList", "groupVersion": version, "resources": [
+                {"name": kind.lower() + "s", "singularName": "", "namespaced": True, "kind": kind, "verbs": ["get"]}
+                for kind in self.kinds[version]]}
         elif kind == "secrets" and name in self.secrets[state]:
-            found = {"kind": "Secret", "apiVersion": "v1", "metadata": {"name": name}, "data": {
+            found = {"kind": "Secret", "apiVersion": "v1", "metadata": metadata, "data": {
                 key: base64.b64encode(value.encode()).decode() for key, value in self.secrets[state][name].items()}}
         elif name == "postgres-data-rt-postgresql-0" and state != "empty":
-            found = {"kind": "PersistentVolumeClaim", "apiVersion": "v1", "metadata": {"name": name}}
+            found = {"kind": "PersistentVolumeClaim", "apiVersion": "v1", "metadata": metadata}
         body = json.dumps(found or {"kind": "Status", "apiVersion": "v1", "status": "Failure",
                                     "reason": "NotFound", "code": 404}).encode()
         self.send_response(200 if found else 404)
@@ -367,8 +376,9 @@ def helm_in(state, values):
             "clusters": [{"name": "test", "cluster": {"server": f"http://127.0.0.1:{server.server_port}/at/{state}"}}],
             "contexts": [{"name": "test", "context": {"cluster": "test", "user": "test"}}]}, file)
         file.flush()
+        # Helm 4 validates against the cluster's OpenAPI schema here, which the pretended cluster does not have.
         return helm("--kubeconfig", file.name, "template", "rt", CHART, "-n", "shop", "--dry-run=server",
-                    values=[METRICS + "enabled=false", *values])
+                    "--disable-openapi-validation", values=[METRICS + "enabled=false", *values])
 
 
 CLUSTERS = {
