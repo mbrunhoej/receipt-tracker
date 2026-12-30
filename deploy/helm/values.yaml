@@ -165,6 +165,8 @@ authorization_server:
 route:
   enabled: true
   host: receipt-tracker.lan
+  # More host names that serve the app, such as receipts.example.com.
+  extraHosts: []
   # The Gateway to attach to. It must allow routes from the namespace of this release.
   parentRefs:
     - name: lan

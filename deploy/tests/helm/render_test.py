@@ -81,6 +81,7 @@ RENDERS = {
     "service ports": ("rt", CHANGED_PORTS),
     "monitored ports": ("rt", CHANGED_PORTS + MONITORED),
     "route host": ("rt", ["route.host=r.example.com"]),
+    "extra hosts": ("rt", ["route.extraHosts={a.example.com,b.example.com}"]),
     "no route": ("rt", ["route.enabled=false"]),
     "no route or gateway": ("rt", ["route.enabled=false", "route.parentRefs=null"]),
     "gateway null": ("rt", ["route.parentRefs=null"]),
@@ -751,6 +752,10 @@ class ChartTest(unittest.TestCase):
                                  ("gateway.networking.k8s.io/v1", "shop"))
                 for backend in self.backends(docs, release):
                     self.assertTrue(backend["name"].startswith(f"{release}-"), backend["name"])
+
+    def test_tc33_extra_hosts_follow_the_host(self):
+        route = self.named(self.docs("extra hosts"), "HTTPRoute", "rt")
+        self.assertEqual(route["spec"]["hostnames"], ["receipt-tracker.lan", "a.example.com", "b.example.com"])
 
     def test_tc34_without_route(self):
         def ids(name):
