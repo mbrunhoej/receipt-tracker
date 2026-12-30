@@ -44,4 +44,4 @@ jobs:
 
       - name: Push Helm chart to GHCR
         run: |
-          helm push ./chart-packages/receipt-tracker-${{ steps.chart-version.outputs.chart_version }}.tgz oci://ghcr.io/matlerbru/charts
+          helm push ./chart-packages/receipt-tracker-${{ steps.chart-version.outputs.chart_version }}.tgz oci://ghcr.io/mbrunhoej/charts

@@ -4,7 +4,7 @@ file_vault:
   enabled: true
   replicas: 1
   image:
-    registry: ghcr.io/matlerbru
+    registry: ghcr.io/mbrunhoej
     name: file-vault
     tag: latest
     pullPolicy: Always
@@ -41,7 +41,7 @@ user_manager:
   replicas: 1
 
   image:
-    registry: ghcr.io/matlerbru
+    registry: ghcr.io/mbrunhoej
     name: user-manager
     tag: latest
     pullPolicy: Always
@@ -82,7 +82,7 @@ config_store:
   replicas: 1
 
   image:
-    registry: ghcr.io/matlerbru
+    registry: ghcr.io/mbrunhoej
     name: config-store
     tag: latest
     pullPolicy: Always
@@ -109,7 +109,7 @@ receipt_manager:
   replicas: 1
 
   image:
-    registry: ghcr.io/matlerbru
+    registry: ghcr.io/mbrunhoej
     name: receipt-manager
     tag: latest
     pullPolicy: Always
@@ -136,7 +136,7 @@ authorization_server:
   enabled: true
   replicas: 1
   image:
-    registry: ghcr.io/matlerbru
+    registry: ghcr.io/mbrunhoej
     name: authorization-server
     tag: latest
     pullPolicy: Always
@@ -164,7 +164,7 @@ ingress:
 gateway:
   replicas: 1
   image:
-    registry: ghcr.io/matlerbru
+    registry: ghcr.io/mbrunhoej
     name: gateway
     tag: latest
     pullPolicy: Always
@@ -178,7 +178,7 @@ gateway:
 landingPage:
   replicas: 1
   image:
-    registry: ghcr.io/matlerbru
+    registry: ghcr.io/mbrunhoej
     name: landing-page
     tag: latest
     pullPolicy: Always

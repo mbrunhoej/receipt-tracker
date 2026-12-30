@@ -31,7 +31,7 @@ description: How Receipt Tracker is run locally and on Kubernetes, and why. Use 
 - A change in `src/common` runs the workflow of every Go service. The image tag comes from each service's `VERSION`, so raise all six, or the existing tags are overwritten.
 - The Go images contain only a static binary and run as user 65532. They have no shell. Images of services that may make TLS calls include CA certificates: those that call the gateway, for an https `GATEWAY_URL`, and file-vault, for `MINIO_SECURE=true`. Add them to another service if it makes TLS calls that verify the server.
 - file-vault holds each upload in memory, up to 50 MiB. Allow for that when setting a memory limit; the chart sets none.
-- Images come from `ghcr.io/matlerbru`. The chart is published on pushes to `initial` that touch `deploy/helm`; raise `version` in `Chart.yaml` when changing it.
+- Images come from `ghcr.io/mbrunhoej`. The chart is published on pushes to `initial` that touch `deploy/helm`; raise `version` in `Chart.yaml` when changing it.
 
 ## Rules
 
