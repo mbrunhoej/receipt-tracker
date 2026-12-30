@@ -30,7 +30,7 @@ description: What the file-vault service does and why. Use when working in src/s
 - Do not accept types that can hold scripts, such as SVG and HTML.
 - An upload that is never attached to a receipt stays stored, and counts towards the quota. Nothing cleans these up.
 - RustFS and Postgres are written separately, with no shared transaction. Consider what a failure between the two leaves behind:
-  - Upload writes the object first. If the metadata then fails, the object is left and its uuid is logged.
+  - Upload writes the object first. If the metadata then fails, the object is left and its uuid is logged. A client that disconnects does not interrupt these two steps, because an object without metadata does not count towards the quota.
   - Delete removes the object first. If the metadata then fails, repeating the delete finishes it.
 - Only `object_storage.go` should talk to RustFS. It uses the `minio-go` client because RustFS speaks the same S3 API; the `MINIO_*` settings are named after that client.
 - Never put a database or storage error in a response. The Python version did.

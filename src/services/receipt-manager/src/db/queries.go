@@ -24,12 +24,14 @@ const (
 const (
 	MaxReceipts        = 10_000
 	MaxFilesPerReceipt = 50
+	// MaxAttachments is for all receipts of a user together, because one file can be on many.
+	MaxAttachments = 10_000
 )
 
 // ErrTooManyReceipts means that the owner already has MaxReceipts.
 var ErrTooManyReceipts = errors.New("too many receipts")
 
-// ErrTooManyFiles means that the receipt already has MaxFilesPerReceipt.
+// ErrTooManyFiles means that the receipt already has MaxFilesPerReceipt, or its owner MaxAttachments.
 var ErrTooManyFiles = errors.New("too many files on the receipt")
 
 // ErrReceiptNotFound means that the owner has no receipt with the requested id.
@@ -184,13 +186,16 @@ func (s *Store) UpdateReceipt(ctx context.Context, id int32, r NewReceipt) error
 // owner has no such receipt, and ErrTooManyFiles if it is full. Attaching the same file again only refreshes its name.
 func (s *Store) AttachFile(ctx context.Context, ownerID string, receiptID int32, file File) error {
 	// The update makes a repeated attachment count as one row, so that zero rows can only mean
-	// that there is no such receipt or that it is full.
+	// that there is no such receipt or that a limit is reached.
 	result, err := s.pool.Exec(postgres.Named(ctx, "attach_file"),
 		`INSERT INTO receipt_files (receipt_id, file_id, name, type, size)
 		SELECT id, $3, $4, $5, $6 FROM receipts WHERE id = $1 AND owner_id = $2
 			AND (SELECT count(*) FROM receipt_files WHERE receipt_id = $1 AND file_id <> $3) < $7::bigint
+			AND (SELECT count(*) FROM receipt_files f JOIN receipts r ON r.id = f.receipt_id
+				WHERE r.owner_id = $2 AND (f.receipt_id, f.file_id) <> ($1, $3)) < $8::bigint
 		ON CONFLICT (receipt_id, file_id) DO UPDATE SET name = EXCLUDED.name`,
-		receiptID, ownerID, file.ID, file.Name, file.Type, file.Size, int64(MaxFilesPerReceipt))
+		receiptID, ownerID, file.ID, file.Name, file.Type, file.Size, int64(MaxFilesPerReceipt),
+		int64(MaxAttachments))
 	if err != nil || result.RowsAffected() > 0 {
 		return err
 	}

@@ -64,12 +64,14 @@ func TestValidatePassword(t *testing.T) {
 	t.Parallel()
 	runValidationTests(t, validatePassword, []validationTest{
 		// TC12
+		{"5 characters", "12345", passwordShort},
 		{"7 characters", "1234567", passwordShort},
 		{"8 characters", "12345678", ""},
 		{"63 characters", strings.Repeat("a", 63), ""},
 		{"64 characters", strings.Repeat("a", 64), passwordLong},
 		{"space", "abc defg", passwordSpace},
 		{"short with a space", "a b", passwordShort},
+		{"5 two-byte characters", "ååååå", passwordShort},
 		{"7 two-byte characters", strings.Repeat("å", 7), passwordShort},
 		{"8 two-byte characters", strings.Repeat("å", 8), ""},
 		// TC13

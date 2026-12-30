@@ -259,14 +259,18 @@ func (a *api) postFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
 		UUID:    newUUID(),
 		Type:    fileType,
 	}
-	if err := a.content.Upload(r.Context(), file.UUID, content); err != nil {
+	// A client that disconnects must not stop this halfway: the object would stay behind without
+	// metadata, and so without counting towards the quota.
+	ctx, cancel := uncancelled(r.Context())
+	defer cancel()
+	if err := a.content.Upload(ctx, file.UUID, content); err != nil {
 		uploads.WithLabelValues("error").Inc()
 		internalError(w, "Uploading a file failed", err, "uuid", file.UUID)
 		return
 	}
 	// If this fails, the object stays behind. Removing it is not safe: the row may have been
 	// stored even though the answer was lost, and would then point to nothing.
-	id, err := a.files.InsertFile(r.Context(), file)
+	id, err := a.files.InsertFile(ctx, file)
 	if err != nil {
 		uploads.WithLabelValues("error").Inc()
 		inconsistencies.WithLabelValues("orphaned_object").Inc()
@@ -277,6 +281,15 @@ func (a *api) postFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
 	uploadSize.WithLabelValues(fileType).Observe(float64(file.Size))
 	slog.Info("File stored", "id", id, "uuid", file.UUID, "size", file.Size)
 	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"result": "success", "id": id})
+}
+
+// uncancelled returns a context that ends at the deadline of the given one, but not before.
+func uncancelled(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(requestTimeout)
+	}
+	return context.WithDeadline(context.WithoutCancel(ctx), deadline)
 }
 
 // waitForTurn returns a function to call when the upload is done.
