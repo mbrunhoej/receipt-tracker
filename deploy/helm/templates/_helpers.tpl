@@ -26,24 +26,28 @@ refuses it: int64 alone would turn a mistake into 0, and a token lifetime of 0 m
 
 {{/*
 The name for a Secret of this chart. Stops if a setting names a Secret of the user's own that is called
-the same, because this chart would replace it. Takes the root and the name.
+the same, because this chart would replace it. Takes the root and the name, and the setting that the
+name comes from, if there is one.
 */}}
 {{- define "receipt-tracker.secretName" -}}
 {{- $name := index . 1 -}}
+{{- $source := index (append . "") 2 -}}
 {{- $values := (index . 0).Values -}}
 {{- with $values -}}
 {{- $own := dict "service_key.existingSecretName" .service_key.existingSecretName "postgresql.auth.existingSecretName" .postgresql.auth.existingSecretName -}}
 {{- if not .authorization_server.hashingKey.generate -}}
 {{- $_ := set $own "authorization_server.hashingKey.existingSecretName" .authorization_server.hashingKey.existingSecretName -}}
 {{- end -}}
-{{- if not .rustfs.enabled -}}
+{{- if .rustfs.enabled -}}
+{{- $_ := set $own "rustfs.secret.existingSecret" .rustfs.secret.existingSecret -}}
+{{- else -}}
 {{- $_ := set $own "file_vault.object_storage.credentials.existingSecretName" .file_vault.object_storage.credentials.existingSecretName -}}
 {{- end -}}
 {{- range $key := list "config_store" "file_vault" "receipt_manager" "user_manager" -}}
 {{- $_ := set $own (printf "%s.database.credentials.existingSecretName" $key) (index $values $key).database.credentials.existingSecretName -}}
 {{- end -}}
 {{- range $setting, $value := $own -}}
-{{- if eq (toString $value) $name -}}
+{{- if and (eq (toString $value) $name) (ne $setting $source) -}}
 {{- fail (printf "%s is %s, but this chart makes a Secret with that name: give yours another name" $setting $name) -}}
 {{- end -}}
 {{- end -}}

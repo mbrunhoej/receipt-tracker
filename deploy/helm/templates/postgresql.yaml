@@ -5,7 +5,7 @@
 apiVersion: v1
 kind: Secret
 metadata:
-  name: {{ $name }}
+  name: {{ include "receipt-tracker.secretName" (list . $name) }}
   namespace: {{ .Release.Namespace }}
   annotations:
     # The volume stays when the release is removed, so the password must stay too.
