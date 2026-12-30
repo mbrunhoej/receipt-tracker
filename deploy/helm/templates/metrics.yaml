@@ -2,9 +2,26 @@
 {{- /*
 The metrics have a Service of their own, never of type NodePort or LoadBalancer: they need no
 password, so the port must stay inside the cluster whatever type the other Service has.
+$targets maps the name of each component to the labels of its pods, which have a container port named
+metrics. The names and labels of the subcharts come from their own templates, so they stay right when
+those are overridden.
 */}}
+{{- $targets := dict }}
 {{- range $component := list "authorization-server" "config-store" "file-vault" "gateway" "landing-page" "receipt-manager" "user-manager" }}
 {{- $name := printf "%s-%s" $.Release.Name $component }}
+{{- $_ := set $targets $name (dict "app.kubernetes.io/name" $name) }}
+{{- end }}
+{{- if .Values.postgresql.enabled }}
+{{- $name := printf "%s-postgresql" .Release.Name }}
+{{- $_ := set $targets $name (dict "app.kubernetes.io/name" $name) }}
+{{- end }}
+{{- if and .Values.valkey.enabled .Values.valkey.metrics.enabled }}
+{{- $_ := set $targets (include "valkey.fullname" .Subcharts.valkey) (include "valkey.selectorLabels" .Subcharts.valkey | fromYaml) }}
+{{- end }}
+{{- if and .Values.rustfs.enabled .Values.rustfs.config.rustfs.obs_endpoint.enabled }}
+{{- $_ := set $targets (include "rustfs.fullname" .Subcharts.rustfs) (include "rustfs.selectorLabels" .Subcharts.rustfs | fromYaml) }}
+{{- end }}
+{{- range $name, $podLabels := $targets }}
 ---
 apiVersion: v1
 kind: Service
@@ -16,7 +33,7 @@ metadata:
     app.kubernetes.io/component: metrics
 spec:
   selector:
-    app.kubernetes.io/name: {{ $name }}
+    {{- toYaml $podLabels | nindent 4 }}
   type: ClusterIP
   clusterIP: None
   ports:

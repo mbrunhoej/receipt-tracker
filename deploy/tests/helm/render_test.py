@@ -5,6 +5,7 @@ import re
 import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote, urlsplit
 
 import yaml
 
@@ -21,8 +22,10 @@ LOGIN = ["postgresql.auth.username=app", "postgresql.auth.password="]
 ROUTED = ("authorization-server", *SERVICES)
 PORTS = {service: 8001 + i for i, service in enumerate((*ROUTED, "landing-page"))}
 COMPONENTS = ("gateway", *PORTS)
+DEPENDENCIES = ("postgresql", "valkey", "rustfs")
 METRICS = "metrics.serviceMonitor."
 MONITORED = [METRICS + "enabled=true"]
+NO_PUSH = "rustfs.config.rustfs.obs_endpoint.enabled=false"
 OWN_KEYS = ["rustfs.secret.generate=false", "rustfs.secret.existingSecret="]
 
 
@@ -84,6 +87,20 @@ RENDERS = {
     "monitored again": ("receipt-tracker", MONITORED),
     "monitored settings": ("rt", MONITORED + [METRICS + "interval=1m", METRICS + "scrapeTimeout=20s",
                                               METRICS + "labels.release=prom"]),
+    "not monitored": ("rt", [METRICS + "enabled=false"]),
+    "dependencies renamed": ("rt", ["valkey.fullnameOverride=cache", "valkey.service.port=6380",
+                                    "rustfs.fullnameOverride=store", "rustfs.service.endpoint.port=9100",
+                                    "rustfs.config.rustfs.address=:9100"]),
+    "dependencies nicknamed": ("rt", ["valkey.nameOverride=kv", "rustfs.nameOverride=s3"]),
+    "cache login": ("rt", ["valkey.auth.enabled=true", "valkey.auth.usersExistingSecret=my-users",
+                           "valkey.auth.aclUsers.default.permissions=~* &* +@all"]),
+    "distributed": ("rt", ["rustfs.mode.standalone.enabled=false", "rustfs.mode.distributed.enabled=true"]),
+    "no cache exporter": ("rt", ["valkey.metrics.enabled=false"]),
+    # null, because --set turns {} into a list with an empty string.
+    "no collector": ("rt", [NO_PUSH, "rustfs.extraContainers=null"]),
+} | {
+    f"dependencies {kind}": ("rt", [f"valkey.service.type={kind}", f"rustfs.service.type={kind}"])
+    for kind in ("LoadBalancer", "NodePort")
 } | {
     f"monitored {kind}": ("rt", MONITORED + [f"{values_key(service)}.service.type={kind}" for service in COMPONENTS])
     for kind in ("LoadBalancer", "NodePort")
@@ -135,6 +152,19 @@ def labelled(docs, selector):
     """The Services that have the labels."""
     return [d for d in docs if d["kind"] == "Service"
             and selector.items() <= (d["metadata"].get("labels") or {}).items()]
+
+
+def without_hooks(docs):
+    """Without the pods of Helm's tests, which exist only while a test runs."""
+    return [d for d in docs if "helm.sh/hook" not in (d["metadata"].get("annotations") or {})]
+
+
+def ids(docs):
+    return sorted((d["kind"], d["metadata"].get("namespace", "shop"), d["metadata"]["name"]) for d in docs)
+
+
+def monitor_names(release="rt", without=()):
+    return sorted(f"{release}-{name}" for name in (*COMPONENTS, *DEPENDENCIES) if name not in without)
 
 
 def env_from(container, kind):
@@ -584,16 +614,16 @@ class ChartTest(unittest.TestCase):
 
     # The cases of the metrics have numbers of their own, given in the comments.
 
-    def test_tc36_no_metrics_objects_by_default(self):  # Metrics TC20
-        docs = self.docs("default")
+    def test_tc36_no_metrics_objects_when_switched_off(self):  # Metrics TC20
+        docs = self.docs("not monitored")
         self.assertEqual(self.monitors(docs), [])
         self.assertEqual([n for n in self.names(docs, "Service") if n.endswith("-metrics")], [])
 
-    def test_tc37_a_monitor_for_each_component(self):  # Metrics TC21
+    def test_tc37_a_monitor_for_each_component_and_dependency(self):  # Metrics TC21
         docs = self.docs("monitored")
         monitors = self.monitors(docs)
-        self.assertEqual(sorted(d["metadata"]["name"] for d in monitors), sorted(f"rt-{c}" for c in COMPONENTS))
-        self.assertEqual(len(COMPONENTS), 7)
+        self.assertEqual(sorted(d["metadata"]["name"] for d in monitors), monitor_names())
+        self.assertEqual(len(monitor_names()), 10)
         for monitor in monitors:
             self.assertEqual((monitor["apiVersion"], monitor["metadata"]["namespace"]),
                              ("monitoring.coreos.com/v1", "shop"))
@@ -650,7 +680,8 @@ class ChartTest(unittest.TestCase):
                         self.assertFalse({9090, "metrics"} & {port["port"], port["targetPort"]},
                                          service["metadata"]["name"])
                 private = [s for s in services if s["metadata"]["name"].endswith("-metrics")]
-                self.assertEqual([s["spec"]["type"] for s in private], ["ClusterIP"] * 7)
+                self.assertEqual(sorted((s["metadata"]["name"], s["spec"]["type"]) for s in private),
+                                 [(f"{name}-metrics", "ClusterIP") for name in monitor_names()])
                 for backend in self.backends(docs):
                     self.assertFalse(backend["name"].endswith("-metrics"), backend["name"])
                     self.assertNotEqual(backend["port"], 9090, backend["name"])
@@ -662,7 +693,7 @@ class ChartTest(unittest.TestCase):
     def test_tc41_monitor_settings(self):  # Metrics TC25
         before = {d["metadata"]["name"]: d for d in self.monitors(self.docs("monitored"))}
         after = {d["metadata"]["name"]: d for d in self.monitors(self.docs("monitored settings"))}
-        self.assertEqual(len(after), 7)
+        self.assertEqual(sorted(after), monitor_names())
         self.assertEqual(set(before), set(after))
         for name, monitor in after.items():
             with self.subTest(name):
@@ -687,6 +718,249 @@ class ChartTest(unittest.TestCase):
                     [port] = service["spec"]["ports"]
                     self.assertEqual({k: v for k, v in port.items() if v is not None},
                                      {"protocol": "TCP", "port": port_of.get(component, 80), "targetPort": 8080})
+
+    def dependency(self, docs, name):
+        """The workload of a dependency, its server container and its metrics container, if any."""
+        found = [d for d in docs if d["kind"] in ("Deployment", "StatefulSet")
+                 and name in [c["name"] for c in d["spec"]["template"]["spec"]["containers"]]]
+        self.assertEqual(len(found), 1, f"workloads of {name}")
+        by_name = {c["name"]: c for c in found[0]["spec"]["template"]["spec"]["containers"]}
+        return found[0], by_name[name], by_name.get("metrics")
+
+    def env(self, docs, container):
+        """The environment variables with a plain value, also those from ConfigMaps."""
+        env = {}
+        for config in env_from(container, "configMapRef"):
+            env |= self.named(docs, "ConfigMap", config)["data"]
+        return env | {e["name"]: e["value"] for e in container.get("env") or [] if "value" in e}
+
+    def metrics_addresses(self, docs, name):
+        """The (host, port) of every address that the metrics of a dependency are read from or sent to."""
+        _, server, exporter = self.dependency(docs, name)
+        if name == "rustfs":
+            urls = [value for key, value in self.env(docs, server).items()
+                    if re.fullmatch(r"RUSTFS_OBS_(\w+_)?ENDPOINT", key) and value]
+        elif name == "valkey":
+            urls = [self.env(docs, exporter)["REDIS_ADDR"]]
+        else:
+            urls = ["postgresql://" + self.env(docs, exporter)["DATA_SOURCE_URI"]]
+        self.assertTrue(urls, name)
+        return [(urlsplit(url).hostname, urlsplit(url).port) for url in urls]
+
+    def assert_exporter(self, docs, name):
+        """The metrics container reads its own server, and listens on the port it declares, which is returned."""
+        _, server, exporter = self.dependency(docs, name)
+        self.assertIsNotNone(exporter, f"metrics container of {name}")
+        [declared] = [p["containerPort"] for p in exporter["ports"] if p["name"] == "metrics"]
+        ports = {p["name"]: p["containerPort"] for p in server["ports"]}
+        [(host, port)] = self.metrics_addresses(docs, name)
+        self.assertIn(host, ("localhost", "127.0.0.1"), name)
+        if name == "postgresql":
+            self.assertEqual(port, ports["postgresql"])
+            self.assertIn(f"--web.listen-address=:{declared}", exporter["args"])
+        elif name == "valkey":
+            self.assertEqual(port, ports["tcp"])
+            scripts = [d["data"]["init.sh"] for d in docs if d["kind"] == "ConfigMap" and "init.sh" in d["data"]]
+            self.assertEqual([re.findall(r'echo "port (\d+)"', script) for script in scripts], [[str(port)]])
+            # The default of the exporter, which nothing here changes.
+            self.assertEqual((declared, exporter.get("args")), (9121, None))
+            self.assertNotIn("REDIS_EXPORTER_WEB_LISTEN_ADDRESS", self.env(docs, exporter))
+            # /scrape would show the keys, which contain the tokens of the users.
+            self.assertEqual(self.env(docs, exporter)["REDIS_EXPORTER_DISABLE_SCRAPE_ENDPOINT"], "true")
+        else:
+            self.assertEqual(exporter["args"], ["--config=env:COLLECTOR_CONFIG"])
+            config = yaml.safe_load(self.env(docs, exporter)["COLLECTOR_CONFIG"])
+            self.assertEqual(config["receivers"]["otlp"]["protocols"]["http"]["endpoint"], f"{host}:{port}")
+            self.assertEqual(config["exporters"]["prometheus"]["endpoint"], f"0.0.0.0:{declared}")
+            pipeline = config["service"]["pipelines"]["metrics"]
+            self.assertEqual((pipeline["receivers"], pipeline["exporters"]), (["otlp"], ["prometheus"]))
+        return declared
+
+    def assert_monitored(self, docs, name, monitor_name):
+        """The monitor leads to the metrics container of the dependency, and to nothing else."""
+        docs = without_hooks(docs)
+        monitor = self.named(docs, "ServiceMonitor", monitor_name)
+        self.assertIn(monitor["spec"].get("namespaceSelector"), (None, {"matchNames": ["shop"]}))
+        [endpoint] = monitor["spec"]["endpoints"]
+        self.assertEqual(endpoint["path"], "/metrics")
+        services = labelled(docs, monitor["spec"]["selector"]["matchLabels"])
+        self.assertEqual([s["metadata"]["name"] for s in services], [f"{monitor_name}-metrics"])
+        self.assertEqual(services[0]["metadata"]["namespace"], "shop")
+        [port] = [p for p in services[0]["spec"]["ports"] if p["name"] == endpoint["port"]]
+        workload = self.dependency(docs, name)[0]
+        self.assertEqual(selected(docs, services[0]), [workload["metadata"]["name"]])
+        declared = [(c["name"], p["containerPort"]) for c in containers(workload) for p in c.get("ports") or []
+                    if port["targetPort"] in (p.get("name"), p["containerPort"])]
+        self.assertEqual(declared, [("metrics", self.assert_exporter(docs, name))])
+        numbers = [p["containerPort"] for c in containers(workload) for p in c.get("ports") or []]
+        self.assertEqual(sorted(numbers), sorted(set(numbers)), "ports used twice in the pod")
+
+    def test_tc43_monitors_are_on_by_default(self):  # TC43
+        docs, explicit = self.docs("default"), self.docs("monitored")
+        self.assertEqual(ids(self.monitors(docs)), [("ServiceMonitor", "shop", name) for name in monitor_names()])
+        self.assertEqual(ids(docs), ids(explicit))
+        self.assertEqual(self.names(docs, "PodMonitor"), [])
+        self.assertEqual(ids(docs), sorted(set(ids(docs))))
+
+    def test_tc44_monitors_of_dependencies_lead_to_their_exporter(self):  # TC44
+        for name in ("default", "receipt-tracker"):
+            for dependency in DEPENDENCIES:
+                with self.subTest(f"{name}: {dependency}"):
+                    self.assert_monitored(self.docs(name), dependency, f"{RENDERS[name][0]}-{dependency}")
+
+    def test_tc45_switching_monitors_off(self):  # TC45
+        on, off = self.docs("default"), self.docs("not monitored")
+        for kind in ("ServiceMonitor", "PodMonitor"):
+            self.assertEqual(self.names(off, kind), [])
+        self.assertEqual([n for n in self.names(off, "Service") if n.endswith("-metrics")], [])
+        self.assertTrue(with_image(on, "postgres-exporter"))
+        self.assertEqual(with_image(off, "postgres-exporter"), [])
+        self.assertIsNone(self.dependency(off, "postgresql")[2])
+        # Otherwise RustFS would keep trying to send its metrics to nothing.
+        for docs in (on, off):
+            self.assert_exporter(docs, "rustfs")
+            self.assert_exporter(docs, "valkey")
+
+        def fixed(docs):
+            """What Kubernetes refuses to change in an upgrade."""
+            return {(d["kind"], d["metadata"]["name"]):
+                    [d["spec"].get(key) for key in ("selector", "serviceName", "volumeClaimTemplates")]
+                    for d in docs if d["kind"] in ("Deployment", "StatefulSet")}
+
+        self.assertEqual(len(fixed(on)), 10)
+        self.assertEqual(fixed(on), fixed(off))
+        claims = [[d for d in docs if d["kind"] == "PersistentVolumeClaim"] for docs in (on, off)]
+        self.assertTrue(claims[0])
+        self.assertEqual(*claims)
+
+    def test_tc46_no_monitor_for_a_disabled_dependency(self):  # TC46
+        for name, dependency, exporter in (("no valkey", "valkey", "redis_exporter"),
+                                           ("external", "rustfs", "opentelemetry-collector"),
+                                           ("external database", "postgresql", "postgres-exporter")):
+            with self.subTest(name):
+                self.assertTrue(with_image(self.docs("default"), exporter))
+                docs = self.docs(name)
+                expected = monitor_names(without=(dependency,))
+                self.assertEqual(len(expected), 9)
+                self.assertEqual(sorted(self.names(docs, "ServiceMonitor")), expected)
+                self.assertEqual(sorted(n for n in self.names(docs, "Service") if n.endswith("-metrics")),
+                                 [f"{n}-metrics" for n in expected])
+                self.assertEqual(with_image(docs, exporter), [])
+
+    def test_tc47_monitors_follow_names_and_ports(self):  # TC47
+        for name, valkey, rustfs in (("dependencies renamed", "cache", "store"),
+                                     ("my-valkey", "my-valkey", "my-valkey-rustfs"),
+                                     ("my-rustfs", "my-rustfs-valkey", "my-rustfs")):
+            docs, release = self.docs(name), RENDERS[name][0]
+            expected = {"postgresql": f"{release}-postgresql", "valkey": valkey, "rustfs": rustfs}
+            for dependency, monitor in expected.items():
+                with self.subTest(f"{name}: {dependency}"):
+                    self.assert_monitored(docs, dependency, monitor)
+            with self.subTest(name):
+                self.assertEqual(sorted(self.names(docs, "ServiceMonitor")),
+                                 sorted([*monitor_names(release, DEPENDENCIES), *expected.values()]))
+        docs = self.docs("dependencies renamed")
+        self.assertEqual(self.metrics_addresses(docs, "valkey"), [("localhost", 6380)])
+
+    def test_tc48_monitors_follow_name_overrides(self):  # TC48
+        docs = self.docs("dependencies nicknamed")
+        for dependency, monitor in (("valkey", "rt-kv"), ("rustfs", "rt-s3")):
+            with self.subTest(dependency):
+                self.assert_monitored(docs, dependency, monitor)
+
+    def test_tc49_published_dependencies_keep_metrics_inside(self):  # TC49
+        for kind in ("NodePort", "LoadBalancer"):
+            with self.subTest(kind):
+                docs = self.docs(f"dependencies {kind}")
+                services = [d for d in docs if d["kind"] == "Service"]
+                exposed = [s for s in services if s["spec"].get("type", "ClusterIP") != "ClusterIP"]
+                self.assertEqual(sorted((s["metadata"]["name"], s["spec"]["type"]) for s in exposed),
+                                 [("rt-rustfs-svc", kind), ("rt-valkey", kind)])
+                for service in exposed:
+                    for port in service["spec"]["ports"]:
+                        self.assertFalse({9090, 9121, 4318, "metrics"} & set(port.values()),
+                                         service["metadata"]["name"])
+                private = {s["metadata"]["name"]: s["spec"]["type"] for s in services
+                           if s["metadata"]["name"].endswith("-metrics")}
+                self.assertEqual(private, {f"{name}-metrics": "ClusterIP" for name in monitor_names()})
+                self.assertFalse(set(private) & {b["name"] for b in self.backends(docs)})
+                self.assertEqual(self.names(docs, "HTTPRoute"), ["rt"])
+                self.assertEqual(self.names(docs, "Ingress"), [])
+
+    def test_tc50_exporters_use_only_their_own_pod(self):  # TC50
+        for name in ("default", "receipt-tracker"):
+            for dependency in DEPENDENCIES:
+                with self.subTest(f"{name}: {dependency}"):
+                    for host, _ in self.metrics_addresses(self.docs(name), dependency):
+                        self.assertIn(host, ("localhost", "127.0.0.1"))
+
+    def test_tc51_credentials_are_only_in_secrets(self):  # TC51
+        for name, secrets in (("login", ["p@ss:/?#%"]), ("own keys", ["AKtest", "SKtest"])):
+            docs = self.docs(name)
+            stored = [value for d in docs if d["kind"] == "Secret" for value in decoded(d).values()]
+            others = yaml.safe_dump([d for d in docs if d["kind"] != "Secret"], width=10**6)
+            for secret in secrets:
+                with self.subTest(f"{name}: {secret}"):
+                    self.assertIn(secret, stored)
+                    for form in (secret, quote(secret, safe=""), base64.b64encode(secret.encode()).decode()):
+                        self.assertNotIn(form, others)
+
+    def test_tc52_postgres_exporter_login(self):  # TC52
+        for name, expected in (("login", ("app", "p@ss:/?#%")), ("numeric password", ("postgres", "12345"))):
+            with self.subTest(name):
+                docs = self.docs(name)
+                _, server, exporter = self.dependency(docs, "postgresql")
+                [secret] = env_from(server, "secretRef")
+                refs = {e["name"]: e["valueFrom"]["secretKeyRef"] for e in exporter["env"] if "valueFrom" in e}
+                self.assertEqual({key: (ref["name"], ref["key"]) for key, ref in refs.items()},
+                                 {"DATA_SOURCE_USER": (secret, "POSTGRES_USER"),
+                                  "DATA_SOURCE_PASS": (secret, "POSTGRES_PASSWORD")})
+                self.assertEqual(self.login(docs, secret, "POSTGRES", "USER"), expected)
+                self.assertEqual(self.env(docs, exporter),
+                                 {"DATA_SOURCE_URI": "127.0.0.1:5432/postgres?sslmode=disable"})
+
+    def test_tc53_valkey_exporter_password(self):  # TC53
+        docs = self.docs("cache login")
+        exporter = self.dependency(docs, "valkey")[2]
+        [ref] = [e["valueFrom"]["secretKeyRef"] for e in exporter["env"] if e["name"] == "REDIS_PASSWORD"]
+        self.assertEqual((ref["name"], ref["key"]), ("my-users", "default"))
+        self.assertNotIn("my-users", self.names(docs, "Secret"))
+        self.assert_monitored(docs, "valkey", "rt-valkey")
+
+    def test_tc54_rustfs_is_otherwise_unchanged(self):  # TC54
+        keys = []
+        for name in ("default", "not monitored"):
+            with self.subTest(name):
+                docs = self.docs(name)
+                server = self.dependency(docs, "rustfs")[1]
+                env = self.env(docs, server)
+                # RustFS 1.1.0 was run with these values: it still logs to the pod's output, because
+                # USE_STDOUT is only about a copy of logs that are sent elsewhere.
+                expected = {"RUSTFS_OBS_LOG_DIRECTORY": "", "RUSTFS_OBS_LOG_ENDPOINT": "",
+                            "RUSTFS_OBS_USE_STDOUT": "false", "RUSTFS_CONSOLE_ENABLE": "false"} | {
+                    f"RUSTFS_OBS_{kind}_EXPORT_ENABLED": "false" for kind in ("TRACES", "LOGS", "PROFILING")}
+                self.assertEqual({key: env.get(key) for key in expected}, expected)
+                self.assertEqual(env_from(server, "secretRef"), [GENERATED])
+                keys.append(sorted(decoded(self.named(docs, "Secret", GENERATED))))
+        self.assertEqual(keys, [["RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY"]] * 2)
+
+    def test_tc55_distributed_rustfs(self):  # TC55
+        docs = self.docs("distributed")
+        self.assertEqual(self.dependency(docs, "rustfs")[0]["kind"], "StatefulSet")
+        self.assert_monitored(docs, "rustfs", "rt-rustfs")
+
+    def test_tc56_exporters_can_be_removed_one_by_one(self):  # TC56
+        for name, dependency in (("no cache exporter", "valkey"), ("no collector", "rustfs")):
+            with self.subTest(name):
+                docs = self.docs(name)
+                removed = {("ServiceMonitor", "shop", f"rt-{dependency}"),
+                           ("Service", "shop", f"rt-{dependency}-metrics")}
+                before = set(ids(self.docs("default")))
+                self.assertLessEqual(removed, before)
+                self.assertEqual(set(ids(docs)), before - removed)
+                _, server, exporter = self.dependency(docs, dependency)
+                self.assertIsNone(exporter)
+                self.assertFalse(self.env(docs, server).get("RUSTFS_OBS_METRIC_ENDPOINT"))
 
 
 if __name__ == "__main__":

@@ -170,12 +170,15 @@ route:
     - name: lan
       namespace: envoy-gateway-system
 
-# Every component serves Prometheus metrics on port 9090 of its pod, without authentication.
+# Every component serves Prometheus metrics inside the cluster, without authentication.
 metrics:
-  # Creates a ServiceMonitor for each component, and an internal Service for it to find. Needs the
-  # Prometheus Operator: without it the installation fails, because Kubernetes does not know the kind.
+  # Creates a ServiceMonitor for each component, Postgres, Valkey and RustFS, and an internal Service
+  # for it to find. Needs the Prometheus Operator: without it the installation fails, because
+  # Kubernetes does not know the kind. Set enabled to false there. That also removes the exporter of
+  # Postgres; those of Valkey and RustFS have settings of their own (valkey.metrics and
+  # rustfs.extraContainers).
   serviceMonitor:
-    enabled: false
+    enabled: true
     interval: 30s
     # Keep it above 4s, the time the services give their database to answer, and not above interval.
     scrapeTimeout: 10s
@@ -223,6 +226,14 @@ postgresql:
     tag: "17.12"
     pullPolicy: IfNotPresent
 
+  # The exporter that runs beside Postgres when metrics.serviceMonitor.enabled is true.
+  metrics:
+    image:
+      registry: docker.io
+      name: prometheuscommunity/postgres-exporter
+      tag: v0.21.1
+      pullPolicy: IfNotPresent
+
   # The services sign in with these too, unless their own settings name a Secret. Postgres reads them
   # only when it creates its data, so changing them later does not change the server.
   auth:
@@ -242,6 +253,21 @@ valkey:
 
   service:
     port: 6379
+
+  # The exporter that runs beside Valkey. The Service and ServiceMonitor for it come from this chart
+  # (metrics.serviceMonitor), so leave those of the Valkey chart off.
+  metrics:
+    enabled: true
+    exporter:
+      extraEnv:
+        # /scrape would show any key to anyone who asks, and the keys contain the tokens of the users.
+        # Helm replaces lists, so keep this entry if you set your own.
+        - name: REDIS_EXPORTER_DISABLE_SCRAPE_ENDPOINT
+          value: "true"
+    service:
+      enabled: false
+    serviceMonitor:
+      enabled: false
 
 # The official RustFS chart: https://github.com/rustfs/rustfs/tree/main/helm. All its values can be
 # set here. Set enabled to false to use an external S3 service (file_vault.object_storage).
@@ -273,6 +299,49 @@ rustfs:
       console_enable: "false"
       # Empty means that logs go to the pod's output instead of a volume.
       obs_log_directory: ""
+      # RustFS cannot be scraped: it only sends its metrics somewhere, here to the collector below.
+      obs_endpoint:
+        enabled: true
+        metrics:
+          enabled: true
+          endpoint: http://127.0.0.1:4318/v1/metrics
+
+  # An OpenTelemetry Collector in the pod of RustFS, which offers those metrics to Prometheus. To do
+  # without it, set this to [] and obs_endpoint.enabled to false.
+  extraContainers:
+    - name: metrics
+      image: docker.io/otel/opentelemetry-collector:0.167.0
+      imagePullPolicy: IfNotPresent
+      args: ["--config=env:COLLECTOR_CONFIG"]
+      env:
+        - name: COLLECTOR_CONFIG
+          value: |
+            receivers:
+              otlp:
+                protocols:
+                  http:
+                    endpoint: 127.0.0.1:4318
+            exporters:
+              prometheus:
+                endpoint: 0.0.0.0:9090
+            service:
+              telemetry:
+                metrics:
+                  level: none
+              pipelines:
+                metrics:
+                  receivers: [otlp]
+                  exporters: [prometheus]
+      ports:
+        - name: metrics
+          containerPort: 9090
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        capabilities:
+          drop:
+            - ALL
 
   # Only file-vault uses RustFS, so it is not reachable from outside the cluster.
   ingress:

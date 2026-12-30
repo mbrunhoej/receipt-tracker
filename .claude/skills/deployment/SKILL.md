@@ -23,10 +23,13 @@ description: How Receipt Tracker is run locally and on Kubernetes, and why. Use 
 
 ## Kubernetes
 
-- Every component serves metrics on port 9090 of its pod. `metrics.serviceMonitor.enabled` adds a ServiceMonitor and a headless `<release>-<component>-metrics` Service for each (`templates/metrics.yaml`). It is off by default, because installing fails where the Prometheus Operator's kinds are missing.
+- Every component serves metrics on port 9090 of its pod. `metrics.serviceMonitor.enabled` adds a ServiceMonitor and a headless `<release>-<component>-metrics` Service for each, and for Postgres, Valkey and RustFS (`templates/metrics.yaml`). It is on by default, at the user's request. Installing fails where the Prometheus Operator's kinds are missing: set it to false there.
   - The metrics have their own Service because they need no password: the type of the ordinary one can be set to LoadBalancer or NodePort, which would publish them.
   - `jobLabel` makes the `job` label the component's name, such as `receipt-tracker-gateway`.
-  - Postgres, Valkey and RustFS are not covered. The Valkey chart has an exporter and ServiceMonitor of its own (`valkey.metrics`).
+  - Postgres, Valkey and RustFS each have an exporter in their pod, in a container named `metrics`. Postgres has `postgres-exporter`, only while the ServiceMonitors are on. Valkey has the exporter of its own chart (`valkey.metrics.enabled`).
+  - RustFS has no endpoint to scrape; it only sends OTLP. An OpenTelemetry Collector in its pod (`rustfs.extraContainers`) receives that on localhost and serves it to Prometheus. It is a sidecar because `values.yaml` cannot contain the release name, which the address of a separate collector would need.
+  - A subchart's values cannot depend on ours, so the exporters of Valkey and RustFS keep running when the ServiceMonitors are off. Turning such an exporter off (`valkey.metrics.enabled`, `rustfs.config.rustfs.obs_endpoint.enabled`) also removes its ServiceMonitor.
+  - The Valkey chart's own metrics Service and ServiceMonitor stay off: ours follow the one switch, its interval and its labels.
 - One HTTPRoute (Gateway API) does the job nginx does locally. It attaches to the Gateway in `route.parentRefs`, by default `lan` in `envoy-gateway-system`, which the ansible repo creates along with its TLS certificate. Do not go back to an Ingress: the user is removing ingress-nginx from the cluster.
 - Unlike the local nginx, the route sets no body size limit, because the Gateway API has none. The services' own limits are the only ones, so a new endpoint that reads a body must set one.
 - Containers are expected to listen on 8080, behind services on port 80.
