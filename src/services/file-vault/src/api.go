@@ -18,6 +18,7 @@ import (
 
 	"common/authentication"
 	"common/httpapi"
+	"common/metrics"
 	"file-vault/src/db"
 )
 
@@ -64,7 +65,7 @@ type api struct {
 func newAPI(
 	config configuration, files fileStore, content contentStore, tokens authentication.TokenValidator,
 ) http.Handler {
-	a := &api{config: config, files: files, content: content, tokens: tokens}
+	a := &api{config: config, files: files, content: measuredStorage{content}, tokens: tokens}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.root)
 	mux.HandleFunc("GET /file", a.authenticated(a.getFile))
@@ -78,7 +79,7 @@ func newAPI(
 	mux.HandleFunc("/file/data", httpapi.MethodNotAllowed("GET, HEAD"))
 	mux.HandleFunc("/files/data/all", httpapi.MethodNotAllowed("GET, HEAD"))
 	mux.HandleFunc("/", httpapi.NotFound)
-	handler := httpapi.StripRootPath(config.rootPath, mux)
+	handler := httpapi.StripRootPath(config.rootPath, metrics.Instrument(mux))
 	return httpapi.CORS(corsPolicy, httpapi.WithTimeout(requestTimeout, handler))
 }
 
@@ -112,6 +113,7 @@ func (a *api) getFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
 	}
 	content, size, err := a.content.Download(r.Context(), file.UUID)
 	if err != nil {
+		downloads.WithLabelValues("error").Inc()
 		internalError(w, "Downloading a file failed", err, "id", file.ID, "uuid", file.UUID)
 		return
 	}
@@ -127,9 +129,14 @@ func (a *api) getFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
 		return
 	}
 	// The status is already sent. A short body breaks the connection, so the client notices.
-	if _, err := io.Copy(w, content); err != nil {
+	sent, err := io.Copy(w, content)
+	downloadBytes.Add(float64(sent))
+	if err != nil {
+		downloads.WithLabelValues("interrupted").Inc()
 		slog.Error("Sending a file failed", "error", err, "id", file.ID, "uuid", file.UUID)
+		return
 	}
+	downloads.WithLabelValues("sent").Inc()
 }
 
 func (a *api) getFileData(w http.ResponseWriter, r *http.Request, ownerID int32) {
@@ -152,14 +159,18 @@ func (a *api) getAllFileData(w http.ResponseWriter, r *http.Request, ownerID int
 }
 
 func (a *api) postFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
+	uploadsInProgress.Inc()
+	defer uploadsInProgress.Dec()
+	httpapi.LimitBody(w, r, maxUploadBytes)
 	content, err := readUpload(r)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
+			uploads.WithLabelValues("too_large").Inc()
 			writeError(w, http.StatusRequestEntityTooLarge, "File is too large.")
 			return
 		}
+		uploads.WithLabelValues("unreadable").Inc()
 		httpapi.WriteJSON(w, http.StatusBadRequest,
 			map[string]string{"detail": "There was an error parsing the body"})
 		return
@@ -175,17 +186,20 @@ func (a *api) postFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
 		invalid = append(invalid, httpapi.MissingField("body", "file_obj"))
 	}
 	if invalid != nil {
+		uploads.WithLabelValues("invalid").Inc()
 		httpapi.WriteInvalid(w, invalid...)
 		return
 	}
 	// Postgres cannot store either of these. Find out before the content is stored.
 	if strings.ContainsRune(name, 0) {
+		uploads.WithLabelValues("invalid").Inc()
 		writeError(w, http.StatusBadRequest, "File name must not contain a null character.")
 		return
 	}
 	name = strings.ToValidUTF8(name, "\uFFFD")
 	fileType, ok := detectType(content)
 	if !ok {
+		uploads.WithLabelValues("unsupported_type").Inc()
 		writeError(w, http.StatusUnsupportedMediaType, "Only pictures and PDF files can be stored.")
 		return
 	}
@@ -198,6 +212,7 @@ func (a *api) postFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
 		Type:    fileType,
 	}
 	if err := a.content.Upload(r.Context(), file.UUID, content); err != nil {
+		uploads.WithLabelValues("error").Inc()
 		internalError(w, "Uploading a file failed", err, "uuid", file.UUID)
 		return
 	}
@@ -205,9 +220,13 @@ func (a *api) postFile(w http.ResponseWriter, r *http.Request, ownerID int32) {
 	// stored even though the answer was lost, and would then point to nothing.
 	id, err := a.files.InsertFile(r.Context(), file)
 	if err != nil {
+		uploads.WithLabelValues("error").Inc()
+		inconsistencies.WithLabelValues("orphaned_object").Inc()
 		internalError(w, "Inserting file metadata failed, leaving its object", err, "uuid", file.UUID)
 		return
 	}
+	uploads.WithLabelValues("stored").Inc()
+	uploadSize.WithLabelValues(fileType).Observe(float64(file.Size))
 	slog.Info("File stored", "id", id, "uuid", file.UUID, "size", file.Size)
 	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"result": "success", "id": id})
 }
@@ -244,6 +263,7 @@ func (a *api) renameFile(w http.ResponseWriter, r *http.Request, ownerID int32) 
 		internalError(w, "Renaming a file failed", err, "id", id)
 		return
 	}
+	renames.Inc()
 	slog.Info("File renamed", "id", id)
 	httpapi.WriteJSON(w, http.StatusOK, map[string]string{"result": "success"})
 }
@@ -260,9 +280,11 @@ func (a *api) deleteFile(w http.ResponseWriter, r *http.Request, ownerID int32) 
 		return
 	}
 	if err := a.files.DeleteFile(r.Context(), ownerID, file.ID); err != nil {
+		inconsistencies.WithLabelValues("missing_object").Inc()
 		internalError(w, "Deleting file metadata failed", err, "id", file.ID, "uuid", file.UUID)
 		return
 	}
+	deletions.Inc()
 	slog.Info("File deleted", "id", file.ID, "uuid", file.UUID)
 	httpapi.WriteJSON(w, http.StatusOK,
 		map[string]string{"result": "success", "message": "File deleted successfully"})

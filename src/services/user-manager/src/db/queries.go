@@ -6,6 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"common/postgres"
 )
 
 var (
@@ -29,13 +31,13 @@ type User struct {
 // CountUsers returns the number of accounts.
 func (s *Store) CountUsers(ctx context.Context) (int64, error) {
 	var count int64
-	err := s.pool.QueryRow(ctx, "SELECT count(*) FROM users").Scan(&count)
+	err := s.pool.QueryRow(postgres.Named(ctx, "count_users"), "SELECT count(*) FROM users").Scan(&count)
 	return count, err
 }
 
 // InsertUser stores a new account. It returns ErrUserExists if the username is taken.
 func (s *Store) InsertUser(ctx context.Context, username, passwordHash string) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := s.pool.Exec(postgres.Named(ctx, "insert_user"),
 		`INSERT INTO users (username, password_hash, created_at, updated_at)
 		VALUES ($1, $2, now(), now())`,
 		username, passwordHash)
@@ -48,7 +50,7 @@ func (s *Store) InsertUser(ctx context.Context, username, passwordHash string) e
 // GetUser finds an account by its exact username. It returns ErrUserNotFound if there is none.
 func (s *Store) GetUser(ctx context.Context, username string) (User, error) {
 	var user User
-	err := s.pool.QueryRow(ctx,
+	err := s.pool.QueryRow(postgres.Named(ctx, "get_user"),
 		"SELECT id, username, password_hash FROM users WHERE username = $1", username).
 		Scan(&user.ID, &user.Username, &user.PasswordHash)
 	// Postgres rejects text it cannot store, such as a NUL byte, so no user can have that name.

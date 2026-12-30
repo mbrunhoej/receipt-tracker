@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"common/metrics"
 	"common/service"
 )
 
@@ -17,6 +18,9 @@ func main() {
 func run(ctx context.Context) error {
 	config, err := loadConfiguration()
 	if err != nil {
+		return err
+	}
+	if err := metrics.Listen(ctx, config.metricsPort); err != nil {
 		return err
 	}
 

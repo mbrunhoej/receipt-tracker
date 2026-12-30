@@ -16,17 +16,23 @@ import (
 )
 
 type configuration struct {
-	rootPath   string
-	version    string
-	port       int
-	gatewayURL string
-	database   postgres.Config
+	rootPath string
+	version  string
+	port     int
+	// metricsPort serves the metrics, apart from the API so that they stay private.
+	metricsPort int
+	gatewayURL  string
+	database    postgres.Config
 	// system holds the system settings of the configuration file.
 	system db.Settings
 }
 
 func loadConfiguration() (configuration, error) {
 	port, err := environment.Port("PORT", 8005)
+	if err != nil {
+		return configuration{}, err
+	}
+	metricsPort, err := environment.Port("METRICS_PORT", 8105)
 	if err != nil {
 		return configuration{}, err
 	}
@@ -48,12 +54,13 @@ func loadConfiguration() (configuration, error) {
 		return configuration{}, fmt.Errorf("configuration file %s: %w", path, err)
 	}
 	return configuration{
-		rootPath:   environment.String("ROOT_PATH", "/api/config-store"),
-		version:    environment.String("VERSION", "0.0.0"),
-		port:       port,
-		gatewayURL: gatewayURL,
-		database:   database,
-		system:     system,
+		rootPath:    environment.String("ROOT_PATH", "/api/config-store"),
+		version:     environment.String("VERSION", "0.0.0"),
+		port:        port,
+		metricsPort: metricsPort,
+		gatewayURL:  gatewayURL,
+		database:    database,
+		system:      system,
 	}, nil
 }
 

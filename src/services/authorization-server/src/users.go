@@ -10,7 +10,12 @@ import (
 	"net/url"
 	"strings"
 	"unicode"
+
+	"common/metrics"
 )
+
+// userManager is limited by the context of each request.
+var userManager = &http.Client{Transport: metrics.Transport("user-manager")}
 
 type user struct {
 	ID           int64  `json:"id"`
@@ -33,7 +38,7 @@ func (c userClient) GetUser(ctx context.Context, username string) (user, error) 
 	if err != nil {
 		return user{}, err
 	}
-	response, err := http.DefaultClient.Do(request)
+	response, err := userManager.Do(request)
 	if err != nil {
 		return user{}, err
 	}

@@ -170,6 +170,18 @@ route:
     - name: lan
       namespace: envoy-gateway-system
 
+# Every component serves Prometheus metrics on port 9090 of its pod, without authentication.
+metrics:
+  # Creates a ServiceMonitor for each component, and an internal Service for it to find. Needs the
+  # Prometheus Operator: without it the installation fails, because Kubernetes does not know the kind.
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    # Keep it above 4s, the time the services give their database to answer, and not above interval.
+    scrapeTimeout: 10s
+    # Labels your Prometheus selects ServiceMonitors by, such as release: kube-prometheus-stack.
+    labels: {}
+
 gateway:
   replicas: 1
   image:

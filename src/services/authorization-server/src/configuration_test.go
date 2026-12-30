@@ -9,7 +9,7 @@ import (
 func clearEnvironment(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{
-		"PORT", "ROOT_PATH", "VERSION", "CACHE_ADDRESS", "CACHE_PORT", "HASHING_KEY",
+		"PORT", "METRICS_PORT", "ROOT_PATH", "VERSION", "CACHE_ADDRESS", "CACHE_PORT", "HASHING_KEY",
 		"GATEWAY_URL",
 	} {
 		t.Setenv(name, "") // Registers the restore.
@@ -25,6 +25,7 @@ func TestLoadConfiguration(t *testing.T) {
 		rootPath:     "/api/authorization-server",
 		version:      "0.0.0",
 		port:         8001,
+		metricsPort:  8101,
 		cacheAddress: "host.docker.internal",
 		cachePort:    6379,
 		hashingKey:   "unset",
@@ -40,7 +41,7 @@ func TestLoadConfiguration(t *testing.T) {
 		{
 			"all set",
 			map[string]string{
-				"PORT": "9000", "ROOT_PATH": "/auth", "VERSION": "1.2.3",
+				"PORT": "9000", "METRICS_PORT": "9100", "ROOT_PATH": "/auth", "VERSION": "1.2.3",
 				"CACHE_ADDRESS": "cache.example", "CACHE_PORT": "6380", "HASHING_KEY": testKey,
 				"GATEWAY_URL": "http://gateway.example",
 			},
@@ -48,6 +49,7 @@ func TestLoadConfiguration(t *testing.T) {
 				rootPath:     "/auth",
 				version:      "1.2.3",
 				port:         9000,
+				metricsPort:  9100,
 				cacheAddress: "cache.example",
 				cachePort:    6380,
 				hashingKey:   testKey,
@@ -75,7 +77,7 @@ func TestLoadConfiguration(t *testing.T) {
 // TC21
 func TestLoadConfigurationInvalid(t *testing.T) {
 	invalid := map[string][]string{"HASHING_KEY": {""}}
-	for _, name := range []string{"PORT", "CACHE_PORT"} {
+	for _, name := range []string{"PORT", "METRICS_PORT", "CACHE_PORT"} {
 		invalid[name] = []string{"abc", "", "80.5", "-1"}
 	}
 	for name, values := range invalid {

@@ -11,7 +11,7 @@ import (
 func clearEnvironment(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{
-		"PORT", "ROOT_PATH", "VERSION", "GATEWAY_URL", "DATABASE_NAME", "DATABASE_ADDRESS",
+		"PORT", "METRICS_PORT", "ROOT_PATH", "VERSION", "GATEWAY_URL", "DATABASE_NAME", "DATABASE_ADDRESS",
 		"DATABASE_PORT", "DATABASE_USERNAME", "DATABASE_PASSWORD", "MINIO_ADDRESS", "MINIO_ACCESS_KEY",
 		"MINIO_SECRET_KEY", "MINIO_BUCKET_NAME", "MINIO_SECURE",
 	} {
@@ -33,10 +33,11 @@ func TestLoadConfiguration(t *testing.T) {
 			"defaults",
 			nil,
 			configuration{
-				rootPath:   "/api/file-vault",
-				version:    "0.0.0",
-				port:       8002,
-				gatewayURL: "http://host.docker.internal:8000",
+				rootPath:    "/api/file-vault",
+				version:     "0.0.0",
+				port:        8002,
+				metricsPort: 8102,
+				gatewayURL:  "http://host.docker.internal:8000",
 				database: db.Config{
 					Name: "file_vault", Address: "host.docker.internal", Port: 5432,
 					Username: "postgres", Password: "postgres",
@@ -50,17 +51,18 @@ func TestLoadConfiguration(t *testing.T) {
 		{
 			"all set",
 			map[string]string{
-				"PORT": "9000", "ROOT_PATH": "/files", "VERSION": "1.2.3",
+				"PORT": "9000", "METRICS_PORT": "9100", "ROOT_PATH": "/files", "VERSION": "1.2.3",
 				"GATEWAY_URL": "https://gateway.example:8443", "DATABASE_NAME": "vault", "DATABASE_ADDRESS": "db.example",
 				"DATABASE_PORT": "6543", "DATABASE_USERNAME": "svc", "DATABASE_PASSWORD": "pw",
 				"MINIO_ADDRESS": "s3.example:9443", "MINIO_ACCESS_KEY": "key",
 				"MINIO_SECRET_KEY": "secret", "MINIO_BUCKET_NAME": "bucket", "MINIO_SECURE": "true",
 			},
 			configuration{
-				rootPath:   "/files",
-				version:    "1.2.3",
-				port:       9000,
-				gatewayURL: "https://gateway.example:8443",
+				rootPath:    "/files",
+				version:     "1.2.3",
+				port:        9000,
+				metricsPort: 9100,
+				gatewayURL:  "https://gateway.example:8443",
 				database: db.Config{
 					Name: "vault", Address: "db.example", Port: 6543, Username: "svc", Password: "pw",
 				},
@@ -109,7 +111,7 @@ func TestLoadConfigurationSecure(t *testing.T) {
 
 // TC24
 func TestLoadConfigurationInvalidPort(t *testing.T) {
-	for _, name := range []string{"PORT", "DATABASE_PORT"} {
+	for _, name := range []string{"PORT", "METRICS_PORT", "DATABASE_PORT"} {
 		for _, value := range []string{"abc", "", "-1", "65536", "80.5"} {
 			t.Run(name+"="+value, func(t *testing.T) {
 				clearEnvironment(t)

@@ -8,16 +8,22 @@ import (
 )
 
 type configuration struct {
-	rootPath   string
-	version    string
-	port       int
-	gatewayURL string
-	database   postgres.Config
-	storage    objectStorageConfig
+	rootPath string
+	version  string
+	port     int
+	// metricsPort serves the metrics, apart from the API so that they stay private.
+	metricsPort int
+	gatewayURL  string
+	database    postgres.Config
+	storage     objectStorageConfig
 }
 
 func loadConfiguration() (configuration, error) {
 	port, err := environment.Port("PORT", 8002)
+	if err != nil {
+		return configuration{}, err
+	}
+	metricsPort, err := environment.Port("METRICS_PORT", 8102)
 	if err != nil {
 		return configuration{}, err
 	}
@@ -30,11 +36,12 @@ func loadConfiguration() (configuration, error) {
 		return configuration{}, err
 	}
 	return configuration{
-		rootPath:   environment.String("ROOT_PATH", "/api/file-vault"),
-		version:    environment.String("VERSION", "0.0.0"),
-		port:       port,
-		gatewayURL: gatewayURL,
-		database:   database,
+		rootPath:    environment.String("ROOT_PATH", "/api/file-vault"),
+		version:     environment.String("VERSION", "0.0.0"),
+		port:        port,
+		metricsPort: metricsPort,
+		gatewayURL:  gatewayURL,
+		database:    database,
 		// The variables are named after MinIO, whose S3 client this service uses.
 		storage: objectStorageConfig{
 			address:   environment.String("MINIO_ADDRESS", "host.docker.internal:9000"),

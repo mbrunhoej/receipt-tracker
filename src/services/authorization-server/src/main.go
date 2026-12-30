@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"common/metrics"
 	"common/service"
 )
 
@@ -20,11 +21,17 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := metrics.Listen(ctx, config.metricsPort); err != nil {
+		return err
+	}
 	if config.hashingKey == defaultHashingKey {
 		slog.Warn("HASHING_KEY is not set, so anyone can sign tokens. Set it outside development.")
 	}
 	tokens := newValkeyStore(config.cacheAddress, config.cachePort)
 	defer tokens.Close()
+	if err := registerCacheMetrics(tokens); err != nil {
+		return err
+	}
 
 	server := &http.Server{
 		Addr: ":" + strconv.Itoa(config.port),

@@ -9,7 +9,12 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"common/metrics"
 )
+
+// configStore is limited by the context of each request.
+var configStore = &http.Client{Transport: metrics.Transport("config-store")}
 
 // settingsClient reads the system settings from config-store, through the gateway.
 type settingsClient struct {
@@ -24,7 +29,7 @@ func (c settingsClient) TokenExpire(ctx context.Context) (time.Duration, error) 
 	if err != nil {
 		return 0, err
 	}
-	response, err := http.DefaultClient.Do(request)
+	response, err := configStore.Do(request)
 	if err != nil {
 		return 0, err
 	}

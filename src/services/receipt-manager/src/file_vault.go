@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"common/authentication"
+	"common/metrics"
 	"receipt-manager/src/db"
 )
 
@@ -32,7 +33,7 @@ type fileVault struct {
 func newFileVault(gatewayURL string) *fileVault {
 	return &fileVault{
 		url:    gatewayURL + "/file-vault/file",
-		client: &http.Client{Timeout: fileVaultTimeout},
+		client: &http.Client{Timeout: fileVaultTimeout, Transport: metrics.Transport("file-vault")},
 	}
 }
 

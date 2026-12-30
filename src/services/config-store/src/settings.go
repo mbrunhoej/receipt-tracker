@@ -49,12 +49,14 @@ func parseForm(settings []setting, form url.Values) (db.Settings, []httpapi.Inva
 	var problems []httpapi.InvalidField
 	for _, s := range settings {
 		if !form.Has(s.field) {
+			settingsRejected.WithLabelValues(s.key, "missing").Inc()
 			problems = append(problems, httpapi.MissingField("body", s.field))
 			continue
 		}
 		value := httpapi.LastValue(form, s.field)
 		number, ok := s.parse(value)
 		if !ok {
+			settingsRejected.WithLabelValues(s.key, "out_of_range").Inc()
 			problems = append(problems, httpapi.InvalidField{
 				Type:  "int_range",
 				Loc:   []string{"body", s.field},
