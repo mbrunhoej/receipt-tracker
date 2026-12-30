@@ -1,6 +1,7 @@
 """Render tests for the Helm chart. Run them with render.sh. The TC numbers are the case IDs."""
 import base64
 import os
+import re
 import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +20,18 @@ NO_POSTGRES = "postgresql.enabled=false"
 LOGIN = ["postgresql.auth.username=app", "postgresql.auth.password="]
 ROUTED = ("authorization-server", *SERVICES)
 PORTS = {service: 8001 + i for i, service in enumerate((*ROUTED, "landing-page"))}
+COMPONENTS = ("gateway", *PORTS)
+METRICS = "metrics.serviceMonitor."
+MONITORED = [METRICS + "enabled=true"]
 OWN_KEYS = ["rustfs.secret.generate=false", "rustfs.secret.existingSecret="]
+
+
+def values_key(service):
+    """The name of a component in values.yaml."""
+    return "landingPage" if service == "landing-page" else service.replace("-", "_")
+
+
+CHANGED_PORTS = [f"{values_key(service)}.service.port={port}" for service, port in PORTS.items()]
 
 # name: (release, values)
 RENDERS = {
@@ -61,13 +73,20 @@ RENDERS = {
     "cache port": ("rt", ["valkey.service.port=6380"]),
     "no valkey": ("rt", ["valkey.enabled=false"]),
     "other gateway": ("rt", ["route.parentRefs[0].name=other", "route.parentRefs[0].namespace=infra"]),
-    "service ports": ("rt", [f"{'landingPage' if service == 'landing-page' else service.replace('-', '_')}"
-                             f".service.port={port}" for service, port in PORTS.items()]),
+    "service ports": ("rt", CHANGED_PORTS),
+    "monitored ports": ("rt", CHANGED_PORTS + MONITORED),
     "route host": ("rt", ["route.host=r.example.com"]),
     "no route": ("rt", ["route.enabled=false"]),
     "no route or gateway": ("rt", ["route.enabled=false", "route.parentRefs=null"]),
     "gateway null": ("rt", ["route.parentRefs=null"]),
     "gateway empty": ("rt", ["route.parentRefs={}"]),
+    "monitored": ("rt", MONITORED),
+    "monitored again": ("receipt-tracker", MONITORED),
+    "monitored settings": ("rt", MONITORED + [METRICS + "interval=1m", METRICS + "scrapeTimeout=20s",
+                                              METRICS + "labels.release=prom"]),
+} | {
+    f"monitored {kind}": ("rt", MONITORED + [f"{values_key(service)}.service.type={kind}" for service in COMPONENTS])
+    for kind in ("LoadBalancer", "NodePort")
 } | {f"{service} secret": ("rt", [service.replace("-", "_") + ".database.credentials.existingSecretName=my-db"])
      for service in SERVICES}
 
@@ -110,6 +129,12 @@ def decoded(secret):
     values = {key: base64.b64decode(value or "").decode()
               for key, value in (secret.get("data") or {}).items()}
     return values | (secret.get("stringData") or {})
+
+
+def labelled(docs, selector):
+    """The Services that have the labels."""
+    return [d for d in docs if d["kind"] == "Service"
+            and selector.items() <= (d["metadata"].get("labels") or {}).items()]
 
 
 def env_from(container, kind):
@@ -553,6 +578,115 @@ class ChartTest(unittest.TestCase):
         for name in ("gateway null", "gateway empty"):
             with self.subTest(name):
                 self.assert_fails(name, "route.parentRefs")
+
+    def monitors(self, docs):
+        return [d for d in docs if d["kind"] == "ServiceMonitor"]
+
+    # The cases of the metrics have numbers of their own, given in the comments.
+
+    def test_tc36_no_metrics_objects_by_default(self):  # Metrics TC20
+        docs = self.docs("default")
+        self.assertEqual(self.monitors(docs), [])
+        self.assertEqual([n for n in self.names(docs, "Service") if n.endswith("-metrics")], [])
+
+    def test_tc37_a_monitor_for_each_component(self):  # Metrics TC21
+        docs = self.docs("monitored")
+        monitors = self.monitors(docs)
+        self.assertEqual(sorted(d["metadata"]["name"] for d in monitors), sorted(f"rt-{c}" for c in COMPONENTS))
+        self.assertEqual(len(COMPONENTS), 7)
+        for monitor in monitors:
+            self.assertEqual((monitor["apiVersion"], monitor["metadata"]["namespace"]),
+                             ("monitoring.coreos.com/v1", "shop"))
+        ids = [(d["kind"], d["metadata"].get("namespace", "shop"), d["metadata"]["name"]) for d in docs]
+        self.assertEqual(sorted(ids), sorted(set(ids)))
+
+    def test_tc38_monitors_lead_to_the_metrics_port(self):  # Metrics TC22
+        root = os.path.join(CHART, "../..")
+        with open(os.path.join(root, "src/services/landing-page/nginx.conf")) as file:
+            nginx_ports = re.findall(r"^\s*listen (\d+);", file.read(), re.M)
+        for name in ("monitored", "monitored again", "monitored ports"):
+            docs, release = self.docs(name), RENDERS[name][0]
+            for component in COMPONENTS:
+                with self.subTest(f"{name}: {component}"):
+                    monitor = self.named(docs, "ServiceMonitor", f"{release}-{component}")
+                    [endpoint] = monitor["spec"]["endpoints"]
+                    self.assertEqual(endpoint["path"], "/metrics")
+                    self.assertNotIn("namespaceSelector", monitor["spec"])
+                    [service] = labelled(docs, monitor["spec"]["selector"]["matchLabels"])
+                    self.assertEqual(service["metadata"]["namespace"], "shop")
+                    [port] = [p for p in service["spec"]["ports"] if p["name"] == endpoint["port"]]
+                    self.assertEqual(selected(docs, service), [f"{release}-{component}"])
+                    container = self.container(docs, f"{release}-{component}", component)
+                    [target] = [p["containerPort"] for p in container["ports"] if p.get("name") == port["targetPort"]]
+                    self.assertEqual(target, 9090)
+                    if component == "landing-page":
+                        self.assertIn(str(target), nginx_ports)
+                        continue
+                    env = {e["name"]: e.get("value") for e in container.get("env") or []}
+                    for config in env_from(container, "configMapRef"):
+                        env = self.named(docs, "ConfigMap", config)["data"] | env
+                    self.assertEqual(env["METRICS_PORT"], str(target))
+                    self.assertNotEqual(env["PORT"], env["METRICS_PORT"])
+
+    def test_tc39_releases_do_not_scrape_each_other(self):  # Metrics TC23
+        first, second = self.docs("monitored"), self.docs("monitored again")
+        for own, other in ((first, second), (second, first)):
+            for monitor in self.monitors(own):
+                selector = monitor["spec"]["selector"]["matchLabels"]
+                self.assertEqual(labelled(other, selector), [], monitor["metadata"]["name"])
+                [service] = labelled(own, selector)
+                self.assertEqual(selected(other, service), [], monitor["metadata"]["name"])
+
+    def test_tc40_metrics_stay_inside_the_cluster(self):  # Metrics TC24
+        for kind in ("LoadBalancer", "NodePort"):
+            with self.subTest(kind):
+                docs = self.docs(f"monitored {kind}")
+                services = [d for d in docs if d["kind"] == "Service"]
+                exposed = [s for s in services if s["spec"].get("type") == kind]
+                self.assertEqual(sorted(s["metadata"]["name"] for s in exposed),
+                                 sorted(f"rt-{c}" for c in COMPONENTS))
+                for service in exposed:
+                    for port in service["spec"]["ports"]:
+                        self.assertFalse({9090, "metrics"} & {port["port"], port["targetPort"]},
+                                         service["metadata"]["name"])
+                private = [s for s in services if s["metadata"]["name"].endswith("-metrics")]
+                self.assertEqual([s["spec"]["type"] for s in private], ["ClusterIP"] * 7)
+                for backend in self.backends(docs):
+                    self.assertFalse(backend["name"].endswith("-metrics"), backend["name"])
+                    self.assertNotEqual(backend["port"], 9090, backend["name"])
+        local = os.path.join(CHART, "../local")
+        for name in ("nginx/default.conf", "gateway/services.yaml"):
+            with open(os.path.join(local, name)) as file:
+                self.assertNotRegex(file.read(), r"\b(810[0-5]|8190|9090)\b", name)
+
+    def test_tc41_monitor_settings(self):  # Metrics TC25
+        before = {d["metadata"]["name"]: d for d in self.monitors(self.docs("monitored"))}
+        after = {d["metadata"]["name"]: d for d in self.monitors(self.docs("monitored settings"))}
+        self.assertEqual(len(after), 7)
+        self.assertEqual(set(before), set(after))
+        for name, monitor in after.items():
+            with self.subTest(name):
+                [old], [new] = (d["spec"]["endpoints"] for d in (before[name], monitor))
+                self.assertEqual((old["interval"], old["scrapeTimeout"]), ("30s", "10s"))
+                self.assertEqual((new["interval"], new["scrapeTimeout"]), ("1m", "20s"))
+                self.assertEqual(monitor["metadata"]["labels"], before[name]["metadata"]["labels"] | {"release": "prom"})
+                self.assertEqual(monitor["spec"]["selector"], before[name]["spec"]["selector"])
+
+    def test_tc42_deployments_and_services_are_as_before(self):  # Metrics TC26
+        for name, port_of in (("default", {}), ("monitored", {}), ("monitored ports", PORTS)):
+            docs = self.docs(name)
+            for component in COMPONENTS:
+                with self.subTest(f"{name}: {component}"):
+                    pod_label = {"app.kubernetes.io/name": f"rt-{component}"}
+                    deployment = self.named(docs, "Deployment", f"rt-{component}")
+                    # A selector cannot be changed, so an upgrade would fail.
+                    self.assertEqual(deployment["spec"]["selector"], {"matchLabels": pod_label})
+                    service = self.named(docs, "Service", f"rt-{component}")
+                    self.assertEqual(service["metadata"]["labels"], {"app": f"rt-{component}"})
+                    self.assertEqual(service["spec"]["selector"], pod_label)
+                    [port] = service["spec"]["ports"]
+                    self.assertEqual({k: v for k, v in port.items() if v is not None},
+                                     {"protocol": "TCP", "port": port_of.get(component, 80), "targetPort": 8080})
 
 
 if __name__ == "__main__":

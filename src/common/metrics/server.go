@@ -71,7 +71,7 @@ func Instrument(next http.Handler) http.Handler {
 			if body != nil {
 				requestBytes.WithLabelValues(method, route).Add(float64(body.bytes.Load()))
 			}
-			if !finished {
+			if !finished || recorder.short(r.Method) {
 				requestsAborted.WithLabelValues(method, route).Inc()
 			}
 		}()
@@ -139,6 +139,16 @@ func (r *recorder) ReadFrom(source io.Reader) (int64, error) {
 	n, err := io.Copy(r.ResponseWriter, source)
 	r.bytes += n
 	return n, err
+}
+
+// short says whether less was sent than the Content-Length promised. The server closes the connection
+// then.
+func (r *recorder) short(method string) bool {
+	if method == http.MethodHead || r.status == http.StatusNotModified {
+		return false // These have a Content-Length without a body.
+	}
+	promised, err := strconv.ParseInt(r.Header().Get("Content-Length"), 10, 64)
+	return err == nil && r.bytes < promised
 }
 
 func (r *recorder) code(finished bool) int {

@@ -34,8 +34,9 @@ var (
 	errUserNotFound       = errors.New("user not found")
 	errTokenNotFound      = errors.New("token not found")
 	errInvalidCredentials = errors.New("invalid credentials")
-	// errUnknownUser is only for the metrics. A client must not learn which of the two it was.
-	errUnknownUser = fmt.Errorf("%w: unknown user", errInvalidCredentials)
+	// These two are only for the metrics. A client must not learn which one it was.
+	errUnknownUser  = fmt.Errorf("%w: unknown user", errInvalidCredentials)
+	errUnusableHash = fmt.Errorf("%w: unusable hash", errInvalidCredentials)
 )
 
 // userFinder, settingsReader and tokenStore are interfaces so that tests need no gateway and no Valkey.
@@ -134,6 +135,7 @@ func (a *api) authenticate(ctx context.Context, username, password string) (stri
 	if err != nil {
 		if !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
 			slog.Error("The stored password hash is unusable", "username", username)
+			return "", errUnusableHash
 		}
 		return "", errInvalidCredentials
 	}

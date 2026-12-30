@@ -85,6 +85,7 @@ func TestMetricsHoldNoSecrets(t *testing.T) {
 func TestLoginResults(t *testing.T) {
 	down := respond(http.StatusInternalServerError, "")
 	alice := quickAlice(t)
+	damaged := withExpiry(respond(http.StatusOK, `{"id":7,"username":"alice","password_hash":"damaged"}`))
 	for _, test := range []struct {
 		name            string
 		gateway         http.HandlerFunc
@@ -104,6 +105,7 @@ func TestLoginResults(t *testing.T) {
 		{"wrong password", alice, loginRequest("alice", "secret2"), nil, 401, "wrong_password", "", true},
 		{"password too long", alice, loginRequest("alice", strings.Repeat("a", 73)), nil, 401,
 			"wrong_password", "", false},
+		{"damaged hash", damaged, loginRequest("alice", testPassword), nil, 401, "unusable_hash", "", true},
 		{"user-manager is down", withExpiry(down), loginRequest("alice", testPassword), nil, 500,
 			"error", "find_user", false},
 		{"config-store is down", withSettings(down, alice), loginRequest("alice", testPassword), nil, 500,
@@ -222,11 +224,8 @@ func TestCacheErrors(t *testing.T) {
 	before.assertCounted(t, "cache_operation_duration_seconds_count",
 		map[string]float64{`operation="save_token"`: 1, `operation="find_token"`: 2})
 
-	stopped := newFakeValkey(t)
-	store = stopped.store(t)
-	if err := stopped.listener.Close(); err != nil {
-		t.Fatal(err)
-	}
+	store = newValkeyStore("127.0.0.1", 1) // Nothing listens there.
+	t.Cleanup(func() { _ = store.Close() })
 	if _, err := store.FindToken(shortContext(t), "live.b.c"); err == nil {
 		t.Error("FindToken reported success")
 	}
@@ -282,5 +281,10 @@ func TestCacheMetrics(t *testing.T) {
 	if _, ok := broken.series["auth_logins_total{result=\"success\"}"]; !ok {
 		t.Error("the other metrics are missing")
 	}
-	got.assertCounted(t, "metrics_read_errors_total", map[string]float64{`source="cache"`: 2})
+	// Asked for only now, when the failed scrape is over. The scrape that reads the counter fails too,
+	// and its own failure may or may not be in the answer, because collectors run at the same time.
+	const readErrors = `metrics_read_errors_total{source="cache"}`
+	if added := scrape(t).series[readErrors] - got.series[readErrors]; added != 1 && added != 2 {
+		t.Errorf("%s rose by %v, want 1, or 2 with the last scrape", readErrors, added)
+	}
 }

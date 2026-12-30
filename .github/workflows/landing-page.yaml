@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'src/services/landing-page/**'
+      - 'deploy/tests/landing-page/**'
       - '.github/workflows/landing-page.yaml'
 
 jobs:
@@ -30,6 +31,10 @@ jobs:
 
       - name: Check types and build
         run: npm run build
+
+      - name: Test the image and its metrics
+        working-directory: .
+        run: bash deploy/tests/landing-page/metrics.sh
 
   build-landing-page-container:
     needs: test-landing-page

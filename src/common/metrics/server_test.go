@@ -71,6 +71,17 @@ func TestRecordedStatus(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 			_, _ = io.WriteString(w, hello)
 		}, 200, 5},
+		{"HEAD of a body", "HEAD", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Length", "5")
+		}, 200, 0},
+		{"304", "GET", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Length", "5")
+			w.WriteHeader(http.StatusNotModified)
+		}, 304, 0},
+		{"full length", "GET", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Length", "5")
+			_, _ = io.WriteString(w, hello)
+		}, 200, 5},
 		{"flushed", "GET", func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = io.WriteString(w, hello)
 			if err := http.NewResponseController(w).Flush(); err != nil {
@@ -99,6 +110,22 @@ func TestRecordedStatus(t *testing.T) {
 			before.assertCounted(t, "http_requests_in_flight", nil)
 		})
 	}
+}
+
+// Metrics TC8, TC11
+func TestShortResponseIsAborted(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/short", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "10")
+		_, _ = io.WriteString(w, "hello")
+	})
+	before := scrape(t)
+	if status, body, err := exchange(t, Instrument(mux), "GET", "/short", ""); err == nil {
+		t.Errorf("got %d %q without an error, want a broken-off body", status, body)
+	}
+	before.assertCounted(t, "http_requests_total", map[string]float64{requestLabels("GET", "/short", 200): 1})
+	before.assertCounted(t, "http_requests_aborted_total", map[string]float64{routeLabels("GET", "/short"): 1})
+	before.assertCounted(t, "http_requests_in_flight", nil)
 }
 
 // Metrics TC11
@@ -213,21 +240,21 @@ func TestConcurrentRequests(t *testing.T) {
 
 func TestTransport(t *testing.T) {
 	server := httptest.NewServer(respond(418, "hello"))
+	defer server.Close()
 	client := &http.Client{Transport: Transport("other-service")}
 	before := scrape(t)
-	get := func() error {
-		response, err := client.Get(server.URL + "/marker?q=marker")
+	get := func(address string) error {
+		response, err := client.Get(address + "/marker?q=marker")
 		if err == nil {
 			err = response.Body.Close()
 		}
 		return err
 	}
-	if err := get(); err != nil {
+	if err := get(server.URL); err != nil {
 		t.Fatal(err)
 	}
-	server.Close()
-	if err := get(); err == nil {
-		t.Fatal("the closed server answered")
+	if err := get("http://127.0.0.1:1"); err == nil { // Nothing listens there.
+		t.Fatal("a server that does not exist answered")
 	}
 	before.assertCounted(t, "http_client_requests_total", map[string]float64{
 		`code="418",method="GET",upstream="other-service"`:   1,

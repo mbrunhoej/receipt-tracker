@@ -29,11 +29,19 @@ func freePort(t *testing.T) int {
 
 // Metrics TC16
 func TestListen(t *testing.T) {
-	port := freePort(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	if err := Listen(ctx, port); err != nil {
-		t.Fatal(err)
+	port := freePort(t)
+	// Another program can take the port before Listen does.
+	for attempt := 1; ; attempt++ {
+		err := Listen(ctx, port)
+		if err == nil {
+			break
+		}
+		if attempt == 5 {
+			t.Fatal(err)
+		}
+		port = freePort(t)
 	}
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 10 * time.Second}
 	for _, test := range []struct {
@@ -110,8 +118,8 @@ func TestOnScrape(t *testing.T) {
 			if working.series[`test_`+name+`_first{type="a"}`] != 3 || working.series["test_"+name+"_second"] != 4 {
 				t.Errorf("the values that were read are missing: %s", working.text)
 			}
-			if value, ok := working.series[errorsKey]; !ok || value != 0 {
-				t.Errorf("%s = %v, %t, want 0 before the first error", errorsKey, value, ok)
+			if _, ok := working.series[errorsKey]; !ok {
+				t.Errorf("%s is missing before the first error", errorsKey)
 			}
 
 			broken = true
@@ -131,11 +139,9 @@ func TestOnScrape(t *testing.T) {
 					t.Error("the scrape shows the cause")
 				}
 			})
-			// The error can show from the next scrape on, because the sources are read at once.
+			// Read with a scrape that succeeds: one that fails may or may not include its own error.
 			broken = false
-			if value := scrape(t).series[errorsKey]; value != 1 {
-				t.Errorf("%s = %v, want 1", errorsKey, value)
-			}
+			working.assertCounted(t, "metrics_read_errors_total", map[string]float64{`source="` + name + `"`: 1})
 		})
 	}
 }

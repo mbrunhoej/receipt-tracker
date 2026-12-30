@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -71,23 +72,59 @@ func total(t *testing.T, metric string, values ...string) float64 {
 
 // Not parallel, because the metrics belong to the whole process.
 func TestTracerCounts(t *testing.T) {
+	counts := func() [4]float64 {
+		return [4]float64{
+			total(t, "db_query_duration_seconds", "traced"),
+			total(t, "db_query_errors_total", "traced", "constraint"),
+			total(t, "db_pool_acquire_duration_seconds"),
+			total(t, "db_pool_acquire_errors_total", "timeout"),
+		}
+	}
+	before := counts()
 	ctx := tracer{}.TraceQueryStart(Named(t.Context(), "traced"), nil, pgx.TraceQueryStartData{SQL: "marker"})
 	tracer{}.TraceQueryEnd(ctx, nil, pgx.TraceQueryEndData{})
 	tracer{}.TraceQueryEnd(ctx, nil, pgx.TraceQueryEndData{Err: &pgconn.PgError{Code: "23505"}})
 	ctx = tracer{}.TraceAcquireStart(t.Context(), nil, pgxpool.TraceAcquireStartData{})
 	tracer{}.TraceAcquireEnd(ctx, nil, pgxpool.TraceAcquireEndData{})
 	tracer{}.TraceAcquireEnd(ctx, nil, pgxpool.TraceAcquireEndData{Err: context.DeadlineExceeded})
-	for _, test := range []struct {
-		got, want float64
-		name      string
-	}{
-		{total(t, "db_query_duration_seconds", "traced"), 2, "query durations"},
-		{total(t, "db_query_errors_total", "traced", "constraint"), 1, "query errors"},
-		{total(t, "db_pool_acquire_duration_seconds"), 2, "acquire durations"},
-		{total(t, "db_pool_acquire_errors_total", "timeout"), 1, "acquire errors"},
-	} {
-		if test.got != test.want {
-			t.Errorf("%s = %v, want %v", test.name, test.got, test.want)
+	after := counts()
+	for i, name := range []string{"query durations", "query errors", "acquire durations", "acquire errors"} {
+		if got, want := after[i]-before[i], [4]float64{2, 1, 2, 1}[i]; got != want {
+			t.Errorf("%s rose by %v, want %v", name, got, want)
 		}
+	}
+}
+
+// Metrics TC17. The pool connects only when it is used, so this needs no database.
+func TestPoolMetrics(t *testing.T) {
+	pool, err := connect(t.Context(), Config{Name: "none", Address: "127.0.0.1", Port: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	registry := prometheus.NewPedanticRegistry()
+	if err := registry.Register(poolCollector{pool}); err != nil {
+		t.Fatal(err)
+	}
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	series := map[string]int{}
+	for _, family := range families {
+		series[family.GetName()] = len(family.GetMetric())
+		if family.GetName() == "db_pool_max_connections" {
+			if limit := family.GetMetric()[0].GetGauge().GetValue(); limit != maxConnections {
+				t.Errorf("db_pool_max_connections = %v, want %d", limit, maxConnections)
+			}
+		}
+	}
+	want := map[string]int{
+		"db_pool_connections": 3, "db_pool_max_connections": 1, "db_pool_acquires_total": 1,
+		"db_pool_empty_acquires_total": 1, "db_pool_connections_opened_total": 1,
+		"db_pool_connections_closed_total": 2,
+	}
+	if !maps.Equal(series, want) {
+		t.Errorf("series = %v, want %v", series, want)
 	}
 }

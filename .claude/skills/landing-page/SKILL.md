@@ -22,7 +22,7 @@ description: What the landing-page frontend does and why. Use when working in sr
 - `ReceiptFiles.vue` opens attachments. They need the token, so they are fetched, not linked to. Pictures show in a dialog through a `blob:` address; everything else is saved. Never open a file as a page: it would run with the app's rights.
 - The image serves the built app with nginx on port 8080. `nginx.conf` returns the app for router paths, keeps `index.html` out of the cache, and sets a Content-Security-Policy that allows only the app's own files and `blob:` pictures.
 
-- `metrics.js` counts the requests for Prometheus. It runs inside nginx (njs), not in the browser, and nginx serves the result on port 9090. Writing the access log calls it, so that log must stay on. njs lacks parts of JavaScript, such as `for...of` and spread; the image build stops on a syntax error, but a mistake in a function shows only when it runs, so start the image after a change.
+- `metrics.js` counts the requests for Prometheus. It runs inside nginx (njs), not in the browser, and nginx serves the result on port 9090. Writing the access log calls it, so that log must stay on. njs lacks parts of JavaScript, such as `for...of` and spread; the image build stops on a syntax error, but a mistake in a function shows only when it runs, so run `deploy/tests/landing-page/metrics.sh` after a change. It builds and starts the image, and needs Docker and python3. The workflow runs it too, also when only the test changes.
 
 ## Rules
 

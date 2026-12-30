@@ -15,8 +15,8 @@ import (
 var (
 	logins = metrics.StartAtZero(promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "auth_logins_total",
-		Help: "Attempts to sign in: success, unreadable, invalid, unknown_user, wrong_password or error. Many of the last three can mean an attack or a broken dependency.",
-	}, []string{"result"}), "success", "unreadable", "invalid", "unknown_user", "wrong_password", "error")
+		Help: "Attempts to sign in: success, unreadable, invalid, unknown_user, wrong_password, unusable_hash (the stored hash is damaged) or error.",
+	}, []string{"result"}), "success", "unreadable", "invalid", "unknown_user", "wrong_password", "unusable_hash", "error")
 	loginErrors = metrics.StartAtZero(promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "auth_login_errors_total",
 		Help: "Logins that failed through no fault of the user, by the step that failed: find_user, read_settings, sign_token or save_token.",
@@ -70,6 +70,8 @@ func countLogin(err error) {
 		logins.WithLabelValues("success").Inc()
 	case errors.Is(err, errUnknownUser):
 		logins.WithLabelValues("unknown_user").Inc()
+	case errors.Is(err, errUnusableHash):
+		logins.WithLabelValues("unusable_hash").Inc()
 	case errors.Is(err, errInvalidCredentials):
 		logins.WithLabelValues("wrong_password").Inc()
 	default:
