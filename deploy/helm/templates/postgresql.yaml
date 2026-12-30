@@ -1,6 +1,7 @@
 {{- if .Values.postgresql.enabled }}
 {{- $name := printf "%s-postgresql" .Release.Name }}
 # The PostgreSQL project publishes no Helm chart, so its official image is deployed here.
+{{- if not .Values.postgresql.auth.existingSecretName }}
 apiVersion: v1
 kind: Secret
 metadata:
@@ -12,6 +13,7 @@ metadata:
 data:
   POSTGRES_USER: {{ required "postgresql.auth needs a username" .Values.postgresql.auth.username | toString | b64enc | quote }}
   POSTGRES_PASSWORD: {{ include "receipt-tracker.postgresql.password" . | b64enc | quote }}
+{{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -74,9 +76,13 @@ spec:
         # a volume can hold lost+found.
         - name: PGDATA
           value: /var/lib/postgresql/data/pgdata
+        {{- if .Values.postgresql.auth.existingSecretName }}
+        {{- include "receipt-tracker.postgresql.loginEnv" (list . "POSTGRES_USER" "POSTGRES_PASSWORD") | nindent 8 }}
+        {{- else }}
         envFrom:
         - secretRef:
             name: {{ $name }}
+        {{- end }}
         # Over TCP, because during its first start the image runs a temporary server that listens only
         # on a socket.
         readinessProbe:
@@ -104,6 +110,9 @@ spec:
         env:
         - name: DATA_SOURCE_URI
           value: 127.0.0.1:5432/postgres?sslmode=disable
+        {{- if .Values.postgresql.auth.existingSecretName }}
+        {{- include "receipt-tracker.postgresql.loginEnv" (list . "DATA_SOURCE_USER" "DATA_SOURCE_PASS") | nindent 8 }}
+        {{- else }}
         - name: DATA_SOURCE_USER
           valueFrom:
             secretKeyRef:
@@ -114,6 +123,7 @@ spec:
             secretKeyRef:
               name: {{ $name }}
               key: POSTGRES_PASSWORD
+        {{- end }}
         securityContext:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true

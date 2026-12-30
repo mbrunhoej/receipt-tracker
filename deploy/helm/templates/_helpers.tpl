@@ -51,7 +51,7 @@ That is put into the values, so that every Secret of one rendering gets the same
 {{- $auth := .Values.postgresql.auth -}}
 {{- if not $auth.password -}}
 {{- if not .Values.postgresql.enabled -}}
-{{- fail "postgresql.enabled is false, so postgresql.auth.password must be the password of your own server, or every service with a database needs database.credentials.existingSecretName" -}}
+{{- fail "postgresql.enabled is false, so postgresql.auth.password or postgresql.auth.existingSecretName must give the password of your own server, or every service with a database needs database.credentials.existingSecretName" -}}
 {{- end -}}
 {{- $name := printf "%s-postgresql" .Release.Name -}}
 {{- $password := ((lookup "v1" "Secret" .Release.Namespace $name).data | default dict).POSTGRES_PASSWORD | default "" | b64dec -}}
@@ -65,6 +65,24 @@ That is put into the values, so that every Secret of one rendering gets the same
 {{- $_ := set $auth "password" $password -}}
 {{- end -}}
 {{ $auth.password }}
+{{- end }}
+
+{{/*
+The login of Postgres from postgresql.auth.existingSecretName, as environment variables. Takes the root
+and the names of the two variables.
+*/}}
+{{- define "receipt-tracker.postgresql.loginEnv" -}}
+{{- $auth := (index . 0).Values.postgresql.auth -}}
+{{- if $auth.password -}}
+{{- fail "set postgresql.auth.password or postgresql.auth.existingSecretName, not both" -}}
+{{- end -}}
+- name: {{ index . 1 }}
+  value: {{ required "postgresql.auth needs a username" $auth.username | toString | quote }}
+- name: {{ index . 2 }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $auth.existingSecretName }}
+      key: {{ required "postgresql.auth.existingSecretName is set, so postgresql.auth.existingSecretPasswordKey must name the key of the password in that Secret" $auth.existingSecretPasswordKey }}
 {{- end }}
 
 {{/*

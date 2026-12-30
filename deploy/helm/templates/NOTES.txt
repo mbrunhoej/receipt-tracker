@@ -23,7 +23,7 @@ the name of the HTTPS listener. route.httpsRedirect can send plain HTTP there.
 {{- end }}
 {{- end }}
 {{- end }}
-{{- if and .Values.postgresql.enabled (eq (include "receipt-tracker.postgresql.password" .) "postgres") }}
+{{- if and .Values.postgresql.enabled (not .Values.postgresql.auth.existingSecretName) (eq (include "receipt-tracker.postgresql.password" .) "postgres") }}
 
 WARNING: the password of Postgres is the public default of earlier charts. Change it in Postgres with
 ALTER USER, set postgresql.auth.password to the same, upgrade, and restart the services.
