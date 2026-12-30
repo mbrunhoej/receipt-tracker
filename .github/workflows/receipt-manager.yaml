@@ -1,11 +1,13 @@
 name: Test and build receipt-manager
 run-name: Receipt-Manager
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'src/services/receipt-manager/**'
       - 'src/common/**'
       - 'src/.dockerignore'
+      - '.github/workflows/receipt-manager.yaml'
 
 jobs:
 
@@ -37,6 +39,7 @@ jobs:
         run: go build -o /dev/null ./src
 
   build-receipt-manager-container:
+    needs: test-receipt-manager
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
@@ -61,7 +64,7 @@ jobs:
           echo "📦 Building image for $service_name"
           image_name="ghcr.io/${{ github.actor }}/$service_name:$version"
 
-          docker build -t "$image_name" -f "$dir/Dockerfile" src
+          docker build -t "$image_name" -f "$dir/dockerfile" src
           docker push "$image_name"
 
           docker tag "$image_name" "ghcr.io/${{ github.actor }}/$service_name:latest"

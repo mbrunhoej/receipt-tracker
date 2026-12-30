@@ -41,10 +41,10 @@ description: How Receipt Tracker is run locally and on Kubernetes, and why. Use 
   - RustFS's volume and its Secret stay after `helm uninstall`, so a reinstall under the same name finds the files.
 - The Go images are built with `src/` as context, because every service uses `src/common`: `docker build -f src/services/<service>/dockerfile src`. The folders keep their relative places inside the build, so that `replace common => ../../common` works. `src/.dockerignore` lists what may enter the context; a service that embeds a file other than Go source needs it added there. The landing page is built from its own folder.
 - A change in `src/common` runs the workflow of every Go service. The image tag comes from each service's `VERSION`, so raise all six, or the existing tags are overwritten.
-- Each service has a workflow that tests it on every branch and, on `initial`, then pushes its image as `latest` and as the version in `VERSION`. It runs only when that service, something it is built from, or the workflow file itself changes.
+- Each service has a workflow that tests it on every branch and, on `main`, then pushes its image as `latest` and as the version in `VERSION`. It runs only when that service, something it is built from, or the workflow file itself changes, or when started by hand from the Actions tab.
 - The Go images contain only a static binary and run as user 65532. They have no shell. Images of services that may make TLS calls include CA certificates: those that call the gateway, for an https `GATEWAY_URL`, and file-vault, for `MINIO_SECURE=true`. Add them to another service if it makes TLS calls that verify the server.
 - file-vault holds each upload in memory, up to 50 MiB. Allow for that when setting a memory limit; the chart sets none.
-- Images come from `ghcr.io/mbrunhoej`. The chart is published on pushes to `initial` that touch `deploy/helm`; raise `version` in `Chart.yaml` when changing it. The workflow first runs `deploy/tests/helm/render.sh`, which checks the rendered chart; a failure stops the release.
+- Images come from `ghcr.io/mbrunhoej`. The chart is published on pushes to `main` that touch `deploy/helm`; raise `version` in `Chart.yaml` when changing it. The workflow first runs `deploy/tests/helm/render.sh`, which checks the rendered chart; a failure stops the release.
 
 ## Rules
 
