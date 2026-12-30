@@ -90,6 +90,35 @@ spec:
         volumeMounts:
         - name: postgres-data
           mountPath: /var/lib/postgresql/data
+      {{- if .Values.metrics.serviceMonitor.enabled }}
+      # Postgres has no metrics endpoint of its own.
+      - name: metrics
+        image: {{ .Values.postgresql.metrics.image.registry }}/{{ .Values.postgresql.metrics.image.name }}:{{ .Values.postgresql.metrics.image.tag }}
+        imagePullPolicy: {{ .Values.postgresql.metrics.image.pullPolicy }}
+        args: ["--web.listen-address=:9090"]
+        ports:
+        - name: metrics
+          containerPort: 9090
+        env:
+        - name: DATA_SOURCE_URI
+          value: 127.0.0.1:5432/postgres?sslmode=disable
+        - name: DATA_SOURCE_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ $name }}
+              key: POSTGRES_USER
+        - name: DATA_SOURCE_PASS
+          valueFrom:
+            secretKeyRef:
+              name: {{ $name }}
+              key: POSTGRES_PASSWORD
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      {{- end }}
       {{- if not .Values.postgresql.persistence.enabled }}
       volumes:
       - name: postgres-data

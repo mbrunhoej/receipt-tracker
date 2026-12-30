@@ -264,11 +264,11 @@ What several of them have:
 
 The gauges read from Postgres or Valkey describe all the data, so with several replicas use `max`, not `sum`.
 
-In Kubernetes, `metrics.serviceMonitor.enabled` creates a ServiceMonitor per component for the Prometheus Operator:
+In Kubernetes, the Helm chart also collects metrics from Postgres (`pg_*`), Valkey (`redis_*`) and RustFS (`rustfs_*`, with bucket names), each through an exporter in its pod. By default it creates a ServiceMonitor for each of these and for each component. This needs the [Prometheus Operator](https://prometheus-operator.dev/): without it the installation fails, unless `metrics.serviceMonitor.enabled` is `false`.
 ```yaml
 metrics:
   serviceMonitor:
-    enabled: true
+    enabled: true # the default
     labels:
       release: kube-prometheus-stack # whatever your Prometheus selects by
 ```
