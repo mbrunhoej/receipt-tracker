@@ -96,9 +96,11 @@ func months(complaint, warranty int) db.Settings {
 	return db.Settings{complaintKey: strconv.Itoa(complaint), warrantyKey: strconv.Itoa(warranty)}
 }
 
+// system returns every system setting. The storage quota is always 500.
 func system(complaint, warranty int, tokenExpire int64) db.Settings {
 	settings := months(complaint, warranty)
 	settings[tokenKey] = strconv.FormatInt(tokenExpire, 10)
+	settings[quotaKey] = "500"
 	return settings
 }
 
@@ -225,7 +227,7 @@ func assertSystem(
 ) {
 	t.Helper()
 	assertJSON(t, response, http.StatusOK, fmt.Sprintf(
-		`{"status":"success","rightOfComplaintMonths":%d,"warrantyMonths":%d,"tokenExpireSeconds":%d}`,
+		`{"status":"success","rightOfComplaintMonths":%d,"warrantyMonths":%d,"tokenExpireSeconds":%d,"storageQuotaMib":500}`,
 		complaint, warranty, tokenExpire))
 }
 
@@ -249,6 +251,23 @@ func TestSystemSettingsNeedNoToken(t *testing.T) {
 	}
 }
 
+// TC39
+func TestStorageQuotaIsASystemSetting(t *testing.T) {
+	t.Parallel()
+	settings := system(12, 24, 3600)
+	settings[quotaKey] = "7"
+	for path, want := range map[string]any{"/system": float64(7), "/settings": nil} {
+		response := send(&fakeStore{system: settings}, get(path))
+		body, ok := decode(t, response.Body.String()).(map[string]any)
+		if !ok || response.Code != http.StatusOK {
+			t.Fatalf("%s = %d %s, want 200 and an object", path, response.Code, response.Body)
+		}
+		if got := body["storageQuotaMib"]; got != want {
+			t.Errorf("%s: storageQuotaMib = %v, want %v", path, got, want)
+		}
+	}
+}
+
 // TC4
 func TestSystemSettingsAreReadEachTime(t *testing.T) {
 	t.Parallel()
@@ -265,7 +284,7 @@ func TestSystemSettingsAreReadEachTime(t *testing.T) {
 func TestInvalidStoredSystemSettings(t *testing.T) {
 	t.Parallel()
 	for key, tooLarge := range map[string]string{
-		complaintKey: "1201", warrantyKey: "1201", tokenKey: "4294967296",
+		complaintKey: "1201", warrantyKey: "1201", tokenKey: "4294967296", quotaKey: "4294967296",
 	} {
 		missing := system(12, 24, 3600)
 		delete(missing, key)

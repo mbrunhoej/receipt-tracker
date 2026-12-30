@@ -55,14 +55,14 @@ export const da: Messages = {
     haveAccount: 'Har du allerede en konto?',
     signIn: 'Log ind',
     usernameHint: '2 til 14 bogstaver eller tal. Skal starte med et bogstav.',
-    passwordHint: 'Mindst 6 tegn uden mellemrum.',
+    passwordHint: 'Mindst 8 tegn uden mellemrum.',
     usernameMissing: 'Vælg et brugernavn.',
     usernameCharacters: 'Brug kun bogstaver og tal.',
     usernameStart: 'Start med et bogstav.',
     usernameLength: 'Brug 2 til 14 tegn.',
     passwordMissing: 'Vælg en adgangskode.',
     passwordSpaces: 'Udelad mellemrum.',
-    passwordLength: 'Brug 6 til 63 tegn.',
+    passwordLength: 'Brug 8 til 63 tegn.',
   },
 
   home: {
@@ -190,7 +190,7 @@ export const da: Messages = {
     'Username must have a lenght of at least 2 digits.': 'Brugernavnet skal have mindst 2 tegn.',
     'Username must have a lenght of maximum 14 digits.': 'Brugernavnet må højst have 14 tegn.',
     'Password must be valid UTF-8.': 'Adgangskoden indeholder tegn, der ikke kan bruges.',
-    'Password must have a lenght of at least 6 digits.': 'Adgangskoden skal have mindst 6 tegn.',
+    'Password must have a lenght of at least 8 digits.': 'Adgangskoden skal have mindst 8 tegn.',
     'Password must have a lenght of maximum 63 digits.': 'Adgangskoden må højst have 63 tegn.',
     'Password must not contain empty space.': 'Adgangskoden må ikke indeholde mellemrum.',
     'Password must not be longer than 72 bytes.':
@@ -198,7 +198,10 @@ export const da: Messages = {
     // receipt-manager
     'Receipt not found.': 'Kvitteringen findes ikke længere.',
     'File not found.': 'Filen findes ikke længere.',
+    'You cannot have more receipts.': 'Du har nået det højeste antal kvitteringer.',
+    'The receipt cannot have more files.': 'Kvitteringen kan ikke have flere filer.',
     // file-vault
+    'Your storage is full.': 'Din lagerplads er brugt op. Slet filer, du ikke længere har brug for.',
     'File is too large.': 'Filen er for stor.',
     'Only pictures and PDF files can be stored.': 'Kun billeder og PDF-filer kan vedhæftes.',
     'File name must not contain a null character.': 'Filnavnet indeholder tegn, der ikke kan bruges.',
@@ -206,6 +209,7 @@ export const da: Messages = {
       'Filnavnet indeholder tegn, der ikke kan bruges.',
     'File name must not be longer than 255 characters.': 'Filnavnet må højst have 255 tegn.',
     // Any service
+    'Too many attempts. Try again later.': 'For mange forsøg. Vent lidt, og prøv igen.',
     'Request body is too large.': 'Det er mere, end serveren kan tage imod.',
     'Request body could not be parsed.': 'Serveren kunne ikke læse forespørgslen. Prøv igen.',
   },

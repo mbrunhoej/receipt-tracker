@@ -30,6 +30,18 @@ func Port(name string, fallback int) (int, error) {
 	return int(port), nil
 }
 
+// TrustedProxies reads how many proxies stand between the internet and the services. Each must add
+// the address of its caller to X-Forwarded-For. Too high a number lets clients forge their address.
+func TrustedProxies() (int, error) {
+	const name = "TRUSTED_PROXIES"
+	value := String(name, "1")
+	count, err := strconv.ParseUint(value, 10, 8)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a whole number from 0 to 255, not %q", name, value)
+	}
+	return int(count), nil
+}
+
 // URL returns an http or https URL without a trailing slash, so that a path can be appended to it.
 func URL(name, fallback string) (string, error) {
 	value := String(name, fallback)

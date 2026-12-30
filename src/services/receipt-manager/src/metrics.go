@@ -21,8 +21,8 @@ var (
 	}, []string{"operation", "field"})
 	receiptsRejected = metrics.StartAtZero(promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "receipts_rejected_total",
-		Help: "Receipts that were not saved because of what the user sent: unreadable, missing_name, invalid_value or not_found.",
-	}, []string{"reason"}), "unreadable", "missing_name", "invalid_value", "not_found")
+		Help: "Receipts that were not saved because of what the user sent: unreadable, missing_name, invalid_value, not_found or too_many.",
+	}, []string{"reason"}), "unreadable", "missing_name", "invalid_value", "not_found", "too_many")
 	listSize = promauto.NewHistogram(prometheus.HistogramOpts{
 		Name:    "receipts_list_size",
 		Help:    "Receipts returned for one request. The web UI asks for all of a user's receipts at once.",

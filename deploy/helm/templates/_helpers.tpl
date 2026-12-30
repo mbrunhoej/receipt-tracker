@@ -3,6 +3,7 @@ The config.yaml of config-store: the same keys as the file of that name in the p
 */}}
 {{- define "receipt-tracker.config" -}}
 token_expire_seconds: {{ include "receipt-tracker.wholeNumber" .Values.token_expire_seconds }}
+storage_quota_mib: {{ include "receipt-tracker.wholeNumber" .Values.storage_quota_mib }}
 receipt_defaults:
   {{- range $name, $value := .Values.receipt_defaults }}
   {{ $name }}: {{ include "receipt-tracker.wholeNumber" $value }}
@@ -20,6 +21,25 @@ refuses it: int64 alone would turn a mistake into 0, and a token lifetime of 0 m
 {{- else -}}
 {{ . }}
 {{- end -}}
+{{- end }}
+
+{{/*
+What authorization-server and user-manager share. It is not in their ConfigMaps, because the key is a
+secret and because a change here restarts the pods.
+*/}}
+{{- define "receipt-tracker.loginEnv" -}}
+- name: SERVICE_KEY
+  valueFrom:
+    secretKeyRef:
+      {{- if .Values.service_key.existingSecretName }}
+      name: {{ .Values.service_key.existingSecretName }}
+      key: {{ .Values.service_key.existingSecretKey | default "SERVICE_KEY" }}
+      {{- else }}
+      name: {{ .Release.Name }}-service-key
+      key: SERVICE_KEY
+      {{- end }}
+- name: TRUSTED_PROXIES
+  value: {{ include "receipt-tracker.wholeNumber" .Values.trusted_proxies | quote }}
 {{- end }}
 
 {{/*

@@ -10,8 +10,16 @@ import (
 	"net/http"
 )
 
+// KeepPrivate tells browsers and proxies not to store the response, which can hold a token or a
+// user's data, and not to guess another type for it. WriteJSON does this itself.
+func KeepPrivate(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+}
+
 // WriteJSON never logs the body, because it can hold a token or a password hash.
 func WriteJSON(w http.ResponseWriter, status int, body any) {
+	KeepPrivate(w)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(body); err != nil {

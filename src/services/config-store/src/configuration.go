@@ -67,6 +67,7 @@ func loadConfiguration() (configuration, error) {
 // configurationFile holds text, because the YAML package would cut 1.5 down to 1 for an integer.
 type configurationFile struct {
 	TokenExpireSeconds string `yaml:"token_expire_seconds"`
+	StorageQuotaMib    string `yaml:"storage_quota_mib"`
 	ReceiptDefaults    struct {
 		RightOfComplaintMonths string `yaml:"right_of_complaint_months"`
 		WarrantyMonths         string `yaml:"warranty_months"`
@@ -91,6 +92,7 @@ func parseSystemSettings(content []byte) (db.Settings, error) {
 		value   string
 	}{
 		{"token_expire_seconds", tokenExpireSeconds, file.TokenExpireSeconds},
+		{"storage_quota_mib", storageQuotaMib, file.StorageQuotaMib},
 		{"receipt_defaults.right_of_complaint_months", rightOfComplaintMonths,
 			file.ReceiptDefaults.RightOfComplaintMonths},
 		{"receipt_defaults.warranty_months", warrantyMonths, file.ReceiptDefaults.WarrantyMonths},

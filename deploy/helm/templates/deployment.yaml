@@ -46,6 +46,8 @@ spec:
             keys:
             - {{ .Values.authorization_server.hashingKey.secretKey }}
         {{- end }}
+        env:
+        {{- include "receipt-tracker.loginEnv" . | nindent 8 }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -169,6 +171,8 @@ spec:
         - secretRef:
             name: {{ .Values.user_manager.database.credentials.existingSecretName }}
         {{- end }}
+        env:
+        {{- include "receipt-tracker.loginEnv" . | nindent 8 }}
 ---
 apiVersion: apps/v1
 kind: Deployment

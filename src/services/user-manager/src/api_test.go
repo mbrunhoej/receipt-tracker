@@ -18,11 +18,13 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"common/servicekey"
 	"user-manager/src/db"
 )
 
 const (
-	testPassword   = "secret1"
+	testPassword   = "secret123"
+	testServiceKey = "test-service-key-of-32-characters"
 	testHash       = "$2b$12$abcdefghijklmnopqrstuv"
 	formType       = "application/x-www-form-urlencoded"
 	storeErrorText = "connection to postgres-internal refused"
@@ -80,7 +82,7 @@ func (s *fakeStore) GetUser(ctx context.Context, username string) (db.User, erro
 }
 
 func send(store userStore, request *http.Request) *httptest.ResponseRecorder {
-	config := configuration{rootPath: "/api/user-manager", version: "1.2.3"}
+	config := configuration{rootPath: "/api/user-manager", version: "1.2.3", serviceKey: testServiceKey}
 	recorder := httptest.NewRecorder()
 	newAPI(config, store).ServeHTTP(recorder, request)
 	return recorder
@@ -116,6 +118,13 @@ func multipartBody(t *testing.T, username, password string) (contentType, body s
 
 func get(path string) *http.Request {
 	return httptest.NewRequest(http.MethodGet, path, nil)
+}
+
+// lookup is a request from another service, which has the key.
+func lookup(path string) *http.Request {
+	request := get(path)
+	request.Header.Set(servicekey.Header, testServiceKey)
+	return request
 }
 
 func decode(t *testing.T, body string) any {
@@ -195,7 +204,7 @@ func TestCreateUser(t *testing.T) {
 		// TC23
 		{
 			"root path",
-			postRequest("/api/user-manager/user", formType, "username=alice&password=secret1"),
+			postRequest("/api/user-manager/user", formType, "username=alice&password=secret123"),
 			"alice", testPassword,
 		},
 	}
@@ -286,7 +295,7 @@ func TestCreateUserInvalid(t *testing.T) {
 		// TC12
 		{
 			"short password", "alice", "12345",
-			"400: Password must have a lenght of at least 6 digits.",
+			"400: Password must have a lenght of at least 8 digits.",
 		},
 		// TC14
 		{"both invalid", "bad_name", "a b", "400: Username must be alpha numeric."},
@@ -338,7 +347,7 @@ func TestStoreErrors(t *testing.T) {
 		// TC22
 		{"count", get("/")},
 		// TC29
-		{"lookup", get("/user/alice")},
+		{"lookup", lookup("/user/alice")},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -392,7 +401,7 @@ func TestGetUser(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			store := &fakeStore{users: map[string]db.User{test.stored.Username: test.stored}}
-			assertJSON(t, send(store, get(test.path)), test.status, test.want)
+			assertJSON(t, send(store, lookup(test.path)), test.status, test.want)
 			if !reflect.DeepEqual(store.lookups, []string{test.lookup}) {
 				t.Errorf("lookups = %q, want only %q", store.lookups, test.lookup)
 			}
@@ -400,10 +409,10 @@ func TestGetUser(t *testing.T) {
 	}
 }
 
-// TC21
+// TC21, and TC18 of the public API
 func TestRoot(t *testing.T) {
 	t.Parallel()
-	want := `{"version":"1.2.3","root_path":"/api/user-manager","user_count":3}`
+	want := `{"version":"1.2.3","root_path":"/api/user-manager"}`
 	assertJSON(t, send(&fakeStore{count: 3}, get("/")), http.StatusOK, want)
 }
 
@@ -550,7 +559,7 @@ func TestStoreCallsHaveDeadline(t *testing.T) {
 	}{
 		{"insert", registration("alice", testPassword)},
 		{"count", get("/")},
-		{"lookup", get("/user/alice")},
+		{"lookup", lookup("/user/alice")},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -583,7 +592,7 @@ func TestLogsHaveNoCredentials(t *testing.T) {
 			err:   storeErr,
 		}
 		send(store, registration("alice", testPassword))
-		send(store, get("/user/alice"))
+		send(store, lookup("/user/alice"))
 		if len(store.inserted) != 1 {
 			t.Fatalf("inserts = %d, want 1", len(store.inserted))
 		}

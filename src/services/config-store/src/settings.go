@@ -29,6 +29,8 @@ var (
 	warrantyMonths         = setting{"warranty_months", "warrantyMonths", maxMonths}
 	// tokenExpireSeconds is how long a user stays signed in. 0 means forever.
 	tokenExpireSeconds = setting{"token_expire_seconds", "tokenExpireSeconds", math.MaxUint32}
+	// storageQuotaMib is how much each user can store in file-vault. 0 means nothing.
+	storageQuotaMib = setting{"storage_quota_mib", "storageQuotaMib", math.MaxUint32}
 )
 
 // userSettings are the ones each user can change. All of them must be in systemSettings too, which
@@ -36,7 +38,9 @@ var (
 var userSettings = []setting{rightOfComplaintMonths, warrantyMonths}
 
 // systemSettings apply to the whole installation. Anyone can read them, so none may be a secret.
-var systemSettings = []setting{rightOfComplaintMonths, warrantyMonths, tokenExpireSeconds}
+var systemSettings = []setting{
+	rightOfComplaintMonths, warrantyMonths, tokenExpireSeconds, storageQuotaMib,
+}
 
 func (s setting) parse(value string) (int64, bool) {
 	number, err := strconv.ParseInt(value, 10, 64)

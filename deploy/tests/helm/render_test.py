@@ -103,6 +103,12 @@ RENDERS = {
     "no cache exporter": ("rt", ["valkey.metrics.enabled=false"]),
     # null, because --set turns {} into a list with an empty string.
     "no collector": ("rt", [NO_PUSH, "rustfs.extraContainers=null"]),
+    "own service key": ("rt", ["service_key.existingSecretName=my-key", "service_key.existingSecretKey=key"]),
+    "own service key, default name": ("rt", ["service_key.existingSecretName=my-key"]),
+    "no proxies": ("rt", ["trusted_proxies=0"]),
+    "two proxies": ("rt", ["trusted_proxies=2"]),
+    "quota": ("rt", ["storage_quota_mib=2000000"]),
+    "no quota": ("rt", ["storage_quota_mib=0"]),
 } | {
     f"dependencies {kind}": ("rt", [f"valkey.service.type={kind}", f"rustfs.service.type={kind}"])
     for kind in ("LoadBalancer", "NodePort")
@@ -1293,6 +1299,70 @@ class ChartTest(unittest.TestCase):
                             if name == "histogram_quantile":
                                 self.assertIn("_bucket{}", arguments)
                                 self.assertTrue(survives("le", arguments, strings), query)
+
+    def service_key_refs(self, docs):
+        """Where each container that has a SERVICE_KEY takes it from."""
+        return {c["name"]: e["valueFrom"]["secretKeyRef"] for d in docs if d["kind"] in ("Deployment", "StatefulSet")
+                for c in containers(d) for e in c.get("env") or [] if e["name"] == "SERVICE_KEY"}
+
+    def test_tc67_service_key_is_generated(self):  # TC67
+        keys = []
+        for name in ("default", "again", "receipt-tracker"):
+            with self.subTest(name):
+                docs, secret = self.docs(name), f"{RENDERS[name][0]}-service-key"
+                key = decoded(self.named(docs, "Secret", secret))["SERVICE_KEY"]
+                self.assertRegex(key, r"^[A-Za-z0-9]{40,}$")
+                self.assertEqual(self.service_key_refs(docs), dict.fromkeys(
+                    ("authorization-server", "user-manager"), {"name": secret, "key": "SERVICE_KEY"}))
+                others = [d for d in docs if (d["kind"], d["metadata"]["name"]) != ("Secret", secret)]
+                text = yaml.safe_dump(others, width=10**6)
+                for form in (key, base64.b64encode(key.encode()).decode()):
+                    self.assertNotIn(form, text)
+                keys.append(key)
+        self.assertEqual(len(set(keys)), 3)
+
+    def test_tc68_service_key_from_an_existing_secret(self):  # TC68
+        for name, key in (("own service key", "key"), ("own service key, default name", "SERVICE_KEY")):
+            with self.subTest(name):
+                docs = self.docs(name)
+                self.assertFalse({"my-key", "rt-service-key"} & set(self.names(docs, "Secret")))
+                self.assertEqual(self.service_key_refs(docs), dict.fromkeys(
+                    ("authorization-server", "user-manager"), {"name": "my-key", "key": key}))
+
+    def test_tc69_service_key_is_nowhere_else(self):  # TC69
+        for name in ("default", "own service key"):
+            docs = self.docs(name)
+            for component in COMPONENTS:
+                with self.subTest(f"{name}: {component}"):
+                    container = self.container(docs, f"rt-{component}", component)
+                    self.assertNotIn("SERVICE_KEY", self.env(docs, container))
+                    self.assertNotIn("rt-service-key", env_from(container, "secretRef"))
+
+    def test_tc70_trusted_proxies(self):  # TC70
+        for name, expected in (("default", "1"), ("no proxies", "0"), ("two proxies", "2")):
+            docs = self.docs(name)
+            for component in COMPONENTS:
+                with self.subTest(f"{name}: {component}"):
+                    found = self.env(docs, self.container(docs, f"rt-{component}", component)).get("TRUSTED_PROXIES")
+                    self.assertEqual(found, expected if component in ("authorization-server", "user-manager") else None)
+
+    def test_tc71_system_settings_are_the_same_everywhere(self):  # TC71
+        def config(name):
+            return yaml.safe_load(self.named(self.docs(name), "ConfigMap", "rt-config-store-config")["data"]["config.yaml"])
+
+        with open(os.path.join(CHART, "../../config.yaml")) as file:
+            self.assertEqual(config("default"), yaml.safe_load(file))
+        for name, expected in (("quota", 2000000), ("no quota", 0)):
+            self.assertIs(type(config(name)["storage_quota_mib"]), int)
+            self.assertEqual(config(name)["storage_quota_mib"], expected)
+
+    def test_tc72_local_nginx_passes_the_client_address(self):  # TC72
+        with open(os.path.join(CHART, "../local/nginx/default.conf")) as file:
+            text = re.sub(r"#.*", "", file.read())
+        before_locations = text[:text.index("location")]
+        self.assertIn("proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;", before_locations)
+        # nginx drops the inherited headers in a location that sets one itself.
+        self.assertEqual(text.count("proxy_set_header"), 1)
 
 
 if __name__ == "__main__":

@@ -69,3 +69,27 @@ func TestURL(t *testing.T) {
 		}
 	}
 }
+
+// TC7
+func TestTrustedProxies(t *testing.T) {
+	const variable = "TRUSTED_PROXIES"
+	t.Setenv(variable, "") // Registers the restore.
+	if err := os.Unsetenv(variable); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := TrustedProxies(); got != 1 || err != nil {
+		t.Errorf("unset: got %d, %v, want 1", got, err)
+	}
+	for value, want := range map[string]int{"0": 0, "2": 2} {
+		t.Setenv(variable, value)
+		if got, err := TrustedProxies(); got != want || err != nil {
+			t.Errorf("%q: got %d, %v, want %d", value, got, err, want)
+		}
+	}
+	for _, value := range []string{"-1", "abc", ""} {
+		t.Setenv(variable, value)
+		if got, err := TrustedProxies(); err == nil {
+			t.Errorf("%q was accepted as %d", value, got)
+		}
+	}
+}

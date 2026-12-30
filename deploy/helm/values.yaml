@@ -2,6 +2,8 @@
 
 file_vault:
   enabled: true
+  # Each replica takes 4 uploads at a time, and each user has one at a time in every replica. An upload
+  # needs about 100 MiB of memory at most.
   replicas: 1
   image:
     registry: ghcr.io/mbrunhoej
@@ -46,6 +48,7 @@ file_vault:
 
 user_manager:
   enabled: true
+  # The limits on registration are counted in the memory of each replica, so more replicas allow more.
   replicas: 1
 
   image:
@@ -78,6 +81,10 @@ user_manager:
 
 # How long a user stays signed in, in seconds. 0 means forever. A change applies to new logins.
 token_expire_seconds: 3600
+
+# How much each user can store, in MiB. Every file counts as at least 64 KiB. 0 means that nobody can
+# upload. Anyone who can register gets this much, so compare it with the size of your storage.
+storage_quota_mib: 500
 
 # How long after the purchase the deadlines of a new receipt end, in months. Users can change their
 # own in the app. 0 leaves the date blank.
@@ -142,6 +149,7 @@ receipt_manager:
 
 authorization_server:
   enabled: true
+  # The limits on login are counted in the memory of each replica, so more replicas allow more.
   replicas: 1
   image:
     registry: ghcr.io/mbrunhoej
@@ -161,11 +169,29 @@ authorization_server:
     port: 80
     nodePort: 
 
+# The secret that lets authorization-server look up users, with their password hashes, in user-manager.
+# It is random and kept on upgrades. If the chart is rendered without access to the cluster, as Argo CD
+# does, it would change each time and the two services could end up with different ones: name a Secret of
+# your own there. It needs at least 32 characters. Restart both services after changing its content.
+service_key:
+  existingSecretName: ""
+  existingSecretKey: SERVICE_KEY
+
+# How many proxies in front of the services add the address of their caller to X-Forwarded-For. The
+# limits on login and registration are counted per address, taken from there. 1 is the Gateway alone.
+# Raise it by one for each proxy before the Gateway, such as Cloudflare. Too high lets clients forge
+# their address and escape the limits; too low makes all users share one limit. The Gateway itself must
+# see the real address: its Service needs externalTrafficPolicy: Local, or a load balancer that keeps it.
+trusted_proxies: 1
+
 # An HTTPRoute of the Gateway API. TLS is set up on the Gateway, not here.
 route:
   enabled: true
   host: receipt-tracker.lan
   # The Gateway to attach to. It must allow routes from the namespace of this release.
+  # Without sectionName the route attaches to every listener that allows it, also one for plain HTTP,
+  # where passwords and tokens travel unencrypted. Before opening the app to the internet, add
+  # sectionName with the name of the Gateway's HTTPS listener.
   parentRefs:
     - name: lan
       namespace: envoy-gateway-system
@@ -245,8 +271,9 @@ postgresql:
       tag: v0.21.1
       pullPolicy: IfNotPresent
 
-  # The services sign in with these too, unless their own settings name a Secret. Postgres reads them
-  # only when it creates its data, so changing them later does not change the server.
+  # Change the password before the first install: this one is public. The services sign in with these
+  # too, unless their own settings name a Secret. Postgres reads them only when it creates its data, so
+  # changing them later does not change the server, and the services could no longer sign in.
   auth:
     username: postgres
     password: postgres

@@ -60,14 +60,14 @@ export const en = {
     haveAccount: 'Already have an account?',
     signIn: 'Sign in',
     usernameHint: '2 to 14 letters or numbers, starting with a letter.',
-    passwordHint: 'At least 6 characters, without spaces.',
+    passwordHint: 'At least 8 characters, without spaces.',
     usernameMissing: 'Choose a username.',
     usernameCharacters: 'Use only letters and numbers.',
     usernameStart: 'Start with a letter.',
     usernameLength: 'Use 2 to 14 characters.',
     passwordMissing: 'Choose a password.',
     passwordSpaces: 'Leave out spaces.',
-    passwordLength: 'Use 6 to 63 characters.',
+    passwordLength: 'Use 8 to 63 characters.',
   },
 
   home: {
@@ -202,8 +202,8 @@ export const en = {
     'Username must have a lenght of maximum 14 digits.':
       'The username can have at most 14 characters.',
     'Password must be valid UTF-8.': 'The password has characters that cannot be used.',
-    'Password must have a lenght of at least 6 digits.':
-      'The password must have at least 6 characters.',
+    'Password must have a lenght of at least 8 digits.':
+      'The password must have at least 8 characters.',
     'Password must have a lenght of maximum 63 digits.':
       'The password can have at most 63 characters.',
     'Password must not contain empty space.': 'The password cannot contain spaces.',
@@ -212,7 +212,10 @@ export const en = {
     // receipt-manager
     'Receipt not found.': 'The receipt no longer exists.',
     'File not found.': 'The file no longer exists.',
+    'You cannot have more receipts.': 'You have reached the largest number of receipts.',
+    'The receipt cannot have more files.': 'The receipt has as many files as it can have.',
     // file-vault
+    'Your storage is full.': 'Your storage is full. Delete files you no longer need.',
     'File is too large.': 'The file is too large.',
     'Only pictures and PDF files can be stored.': 'Only pictures and PDF files can be attached.',
     'File name must not contain a null character.': 'The file name has characters that cannot be used.',
@@ -221,6 +224,7 @@ export const en = {
     'File name must not be longer than 255 characters.':
       'The file name can have at most 255 characters.',
     // Any service
+    'Too many attempts. Try again later.': 'Too many attempts. Wait a while and try again.',
     'Request body is too large.': 'That is more than the server accepts.',
     'Request body could not be parsed.': 'The server could not read the request. Try again.',
   },

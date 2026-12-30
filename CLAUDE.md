@@ -31,13 +31,14 @@ Go microservices, a Vue 3 + Vite frontend, Postgres, RustFS and Valkey. `README.
 | `src/services/config-store` | System settings and each user's settings |
 | `src/services/gateway` | Routes `/{service}/...` between services |
 | `src/services/landing-page` | The whole web UI, despite the name |
-| `src/common` | Go libraries the services share: environment variables, token validation, HTTP helpers, metrics, Postgres setup, startup and shutdown |
+| `src/common` | Go libraries the services share: environment variables, token validation, the service key, rate limits, system settings, HTTP helpers, metrics, Postgres setup, startup and shutdown |
 | `deploy/local`, `deploy/helm` | Local nginx and gateway config; Kubernetes chart |
 
 - Browser traffic goes through nginx (`/api/<service>/...`) straight to each service. The gateway carries only service-to-service calls. The README diagram is wrong on this.
 - Each service with a database owns a separate Postgres database. Never read another service's database; call its API.
 - Protected endpoints introspect the bearer token through the gateway before doing anything else; `src/common/authentication` does this for every service. Take the owner from the validated token, never from request input.
 - Settings belong in config-store, and other services ask it for them. System settings come from `config.yaml`. Environment variables are only for what a service needs before it can ask (addresses, ports, database access) and for secrets, which must never go in config-store.
+- A route that only other services may call goes through `common/servicekey`, because nginx and the HTTPRoute expose every route of a service. The key is `SERVICE_KEY`.
 - Every component serves Prometheus metrics on a separate port (`METRICS_PORT`, 9090 in Kubernetes) that nothing may route to from outside. Label values come from a fixed list, never from a client.
 - Tables are made at startup (`CREATE TABLE IF NOT EXISTS`). There are no migrations, so changing a definition does not alter an existing table.
 
@@ -76,8 +77,10 @@ End with one line per agent: its verdict, or why it was skipped.
 Found by reading the code, except those marked (tested). Delete entries as they are fixed.
 
 Security:
-- `GET /user/{username}` is unauthenticated, returns the password hash, and is reachable through nginx.
-- file-vault holds each upload in memory (up to 50 MiB) without limiting how many run at once, and users have no storage quota. Anyone can register, so fix this before opening the app to the internet.
+- Anyone can register, and each account gets the storage quota, so many accounts can still fill the storage. There is no way to close registration.
+- Signing out only deletes the browser's cookie. The token itself works until it expires (`token_expire_seconds`).
+- Someone with several addresses can block sign-in to a username for 15 minutes at a time, by using up its failed attempts.
+- Four accounts that upload very slowly at the same time can keep others from uploading, because file-vault takes four uploads at a time.
 
 Helm chart:
 - The published images date from July 2025, before the services were rewritten in Go, and config-store has none, so the chart's default images do not work until CI publishes new ones.

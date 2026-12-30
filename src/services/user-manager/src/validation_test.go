@@ -10,7 +10,7 @@ const (
 	usernameStart      = "400: Username must start with a letter."
 	usernameShort      = "400: Username must have a lenght of at least 2 digits."
 	usernameLong       = "400: Username must have a lenght of maximum 14 digits."
-	passwordShort      = "400: Password must have a lenght of at least 6 digits."
+	passwordShort      = "400: Password must have a lenght of at least 8 digits."
 	passwordLong       = "400: Password must have a lenght of maximum 63 digits."
 	passwordSpace      = "400: Password must not contain empty space."
 )
@@ -64,13 +64,14 @@ func TestValidatePassword(t *testing.T) {
 	t.Parallel()
 	runValidationTests(t, validatePassword, []validationTest{
 		// TC12
-		{"5 characters", "12345", passwordShort},
-		{"6 characters", "123456", ""},
+		{"7 characters", "1234567", passwordShort},
+		{"8 characters", "12345678", ""},
 		{"63 characters", strings.Repeat("a", 63), ""},
 		{"64 characters", strings.Repeat("a", 64), passwordLong},
-		{"space", "ab cdef", passwordSpace},
+		{"space", "abc defg", passwordSpace},
 		{"short with a space", "a b", passwordShort},
-		{"5 two-byte characters", "ååååå", passwordShort},
+		{"7 two-byte characters", strings.Repeat("å", 7), passwordShort},
+		{"8 two-byte characters", strings.Repeat("å", 8), ""},
 		// TC13
 		{"72 bytes", strings.Repeat("é", 36), ""},
 		{"74 bytes", strings.Repeat("é", 37), "400: Password must not be longer than 72 bytes."},

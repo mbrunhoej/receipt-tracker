@@ -13,12 +13,12 @@ description: What the config-store service does and why. Use when working in src
 
 - **System settings** come from `config.yaml` in the project root (`CONFIG_FILE_PATH`). At every start the file's values replace those in the `system_settings` table; requests read the table. There is no route to change them, because the app has no administrators. A missing or invalid file stops the service.
 - **User settings** are in `user_settings`. A setting that the user has not saved has the value of the system setting with the same key, so changing that also changes it for them.
-- `GET /system` returns the system settings without a token. authorization-server needs the token lifetime before anyone is signed in.
+- `GET /system` returns the system settings without a token. authorization-server needs the token lifetime before anyone is signed in, and file-vault asks for the storage quota at every upload.
 - `GET /settings` and `PUT /settings` are the signed-in user's own. Both fields are required when saving.
 - `src/settings.go` lists every setting with its key, field name and limit. `src/api.go` has the routes, `src/configuration.go` the environment variables and `config.yaml`, `src/db/` the Postgres access.
 - The tables hold one row per setting, with a text value. There are no migrations, so a column per setting could not be added to later.
 - A stored value that is missing or invalid gives `500` and is logged. It is never replaced by a guess.
-- authorization-server asks for the token lifetime at every login, so nobody can sign in while this service is down.
+- authorization-server asks for the token lifetime at every login, so nobody can sign in while this service is down, or upload.
 - `src/metrics.go` has the metrics. They publish the value of each system setting, which is public anyway.
 
 ## Adding a setting

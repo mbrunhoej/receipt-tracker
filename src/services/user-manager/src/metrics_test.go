@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"common/servicekey"
 	"user-manager/src/db"
 )
 
@@ -17,7 +18,15 @@ import (
 const testRootPath = "/api/user-manager"
 
 func newTestAPI(store userStore) http.Handler {
-	return newAPI(configuration{rootPath: testRootPath, version: "1.2.3"}, store)
+	return newAPI(configuration{rootPath: testRootPath, version: "1.2.3", serviceKey: testServiceKey}, store)
+}
+
+// withKey adds the service key to every request.
+func withKey(handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set(servicekey.Header, testServiceKey)
+		handler.ServeHTTP(w, r)
+	})
 }
 
 func storeWithAlice() *fakeStore {
@@ -31,7 +40,7 @@ func TestMetricsAreNotPublic(t *testing.T) {
 
 // Metrics TC6, TC7
 func TestRouteLabels(t *testing.T) {
-	assertRouted(t, newTestAPI(storeWithAlice()), testRootPath, []routed{
+	assertRouted(t, withKey(newTestAPI(storeWithAlice())), testRootPath, []routed{
 		{"GET", "/", 200, "/"},
 		{"POST", "/", 405, "/"},
 		{"POST", "/user", 422, "/user"},
@@ -48,7 +57,7 @@ func TestRouteLabels(t *testing.T) {
 // Metrics TC5
 func TestSeriesAreBounded(t *testing.T) {
 	assertBounded(t, newTestAPI(storeWithAlice()),
-		func(i int) *http.Request { return get(fmt.Sprintf("/user/user%d", i)) },
+		func(i int) *http.Request { return lookup(fmt.Sprintf("/user/user%d", i)) },
 		func(i int) *http.Request { return registration(fmt.Sprintf("bad_name%d", i), testPassword) },
 		func(i int) *http.Request { return get(fmt.Sprintf("/path%d//x", i)) },
 		func(i int) *http.Request { return httptest.NewRequest(fmt.Sprintf("BREW%d", i), "/user", nil) })
@@ -67,8 +76,8 @@ func TestMetricsHoldNoCredentials(t *testing.T) {
 	handler := newTestAPI(store)
 	for _, requests := range [][]*http.Request{
 		{registration("markernew", "marker-password"), registration("marker_name", "marker-password"),
-			registration("markernew", "marker password"), get("/user/markeruser?q=marker-query")},
-		{get("/user/markeruser"), registration("markernew", "marker-password")},
+			registration("markernew", "marker password"), lookup("/user/markeruser?q=marker-query")},
+		{lookup("/user/markeruser"), registration("markernew", "marker-password")},
 	} {
 		for _, request := range requests {
 			handler.ServeHTTP(httptest.NewRecorder(), request)
@@ -161,7 +170,7 @@ func TestLookupResults(t *testing.T) {
 		{"alice", broken, "error"},
 	} {
 		before := scrape(t)
-		send(test.store, get("/user/"+test.username))
+		send(test.store, lookup("/user/"+test.username))
 		before.assertCounted(t, "users_lookups_total", map[string]float64{`result="` + test.result + `"`: 1})
 	}
 }
