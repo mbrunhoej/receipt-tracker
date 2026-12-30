@@ -1,6 +1,7 @@
 name: Test and build landing-page
 run-name: Landing-Page
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'src/services/landing-page/**'
@@ -37,7 +38,7 @@ jobs:
 
   build-landing-page-container:
     needs: test-landing-page
-    if: github.ref == 'refs/heads/initial'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.set-image.outputs.image }}
