@@ -314,7 +314,7 @@ They need the metrics above, so they stay empty without the ServiceMonitors, unl
 
   Chart 0.2.0 and older cannot be upgraded in place, because their PostgreSQL ran differently: dump the databases, delete the StatefulSet `<release>-postgresql`, upgrade, and restore.
 
-  The app is exposed with an HTTPRoute, so the cluster needs the [Gateway API](https://gateway-api.sigs.k8s.io/) and a Gateway. Set `route.parentRefs` to that Gateway and `route.host` to the host name. TLS is set up on the Gateway.
+  The app is exposed with an HTTPRoute, so the cluster needs the [Gateway API](https://gateway-api.sigs.k8s.io/) and a Gateway. Set `route.parentRefs` to that Gateway and `route.host` to the host name; `route.extraHosts` takes a list of further ones. TLS is set up on the Gateway.
 
   Chart 0.3.0 and older used ingress-nginx. The `ingress` values are gone and are ignored if still set.
 

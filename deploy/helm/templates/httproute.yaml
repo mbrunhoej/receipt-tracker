@@ -19,6 +19,9 @@ spec:
     {{- toYaml .Values.route.parentRefs | nindent 4 }}
   hostnames:
     - {{ .Values.route.host }}
+    {{- with .Values.route.extraHosts }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
   rules:
     - matches:
         - path:
