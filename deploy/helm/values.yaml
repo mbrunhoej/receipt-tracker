@@ -164,11 +164,10 @@ authorization_server:
   # The key that signs the tokens. With generate it is random and kept on upgrades, in a Secret named
   # authorization-server. If the chart is rendered without access to the cluster, as Argo CD does, it
   # would change each time and sign everyone out: set generate to false there and name a Secret of your
-  # own, with the key under secretKey. When you turn generate off later, give yours another name,
-  # because Helm then deletes the generated one.
+  # own, with the key under secretKey. Give yours another name than authorization-server.
   hashingKey:
     generate: true
-    existingSecretName: authorization-server
+    existingSecretName: ""
     secretKey: hashing-key
   root_path: /api/authorization-server
 
@@ -361,7 +360,7 @@ rustfs:
     # the chart is rendered without access to the cluster, as Argo CD does: the keys would change
     # each time.
     generate: true
-    existingSecret: receipt-tracker-rustfs-credentials
+    existingSecret: receipt-tracker-rustfs
 
   storageclass:
     # Empty means the default storage class of the cluster.
