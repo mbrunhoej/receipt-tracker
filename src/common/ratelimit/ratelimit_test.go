@@ -189,3 +189,73 @@ func TestGate(t *testing.T) {
 		}
 	})
 }
+
+// TC89, TC95
+func TestUsed(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		l := New(limit, time.Hour)
+		assertUsed := func(want bool) {
+			t.Helper()
+			if got := l.Used("a"); got != want {
+				t.Errorf("used = %t, want %t", got, want)
+			}
+		}
+		assertUsed(false)
+		l.Take("b")
+		assertUsed(false)
+		l.Take("a")
+		for range 2 * limit {
+			assertUsed(true) // Asking must not count as an attempt.
+		}
+		use(t, l, "a", limit-1)
+		time.Sleep(time.Hour - 1)
+		assertUsed(true)
+		time.Sleep(1)
+		assertUsed(false)
+		l.Take("a")
+		l.Return("a")
+		assertUsed(false)
+	})
+}
+
+// TC96
+func TestRestart(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		l := New(limit, time.Hour)
+		l.Restart("new")
+		use(t, l, "new", limit-1)
+
+		use(t, l, "a", limit)
+		time.Sleep(40 * time.Minute)
+		l.Restart("a")
+		use(t, l, "a", limit-1)
+		time.Sleep(time.Hour - 1) // The new window began at the restart.
+		assertRefused(t, l, "a")
+		if !l.Used("a") {
+			t.Error("the window ended too early")
+		}
+		time.Sleep(1)
+		if l.Used("a") {
+			t.Error("the window did not end")
+		}
+		use(t, l, "a", limit)
+	})
+}
+
+// TC98
+func TestRestartedKeysAreBounded(t *testing.T) {
+	t.Parallel()
+	l := New(1, time.Hour)
+	for i := range maxKeys + maxKeys/5 {
+		key := strconv.Itoa(i)
+		l.Restart(key)
+		if len(l.windows) > maxKeys {
+			t.Fatalf("stored keys = %d, want at most %d", len(l.windows), maxKeys)
+		}
+		if !l.Used(key) {
+			t.Fatalf("the newest key, number %d, is not stored", i)
+		}
+	}
+}

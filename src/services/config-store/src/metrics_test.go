@@ -140,6 +140,7 @@ func TestSystemSettingValues(t *testing.T) {
 	got := scrape(t)
 	for setting, want := range map[string]float64{
 		complaintKey: 7, warrantyKey: 31, tokenKey: 4294967295, quotaKey: 500,
+		accountsKey: 20,
 	} {
 		if value := got.series[`settings_system_value{setting="`+setting+`"}`]; value != want {
 			t.Errorf("%s = %v, want %v", setting, value, want)

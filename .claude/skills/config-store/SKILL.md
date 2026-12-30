@@ -18,7 +18,7 @@ description: What the config-store service does and why. Use when working in src
 - `src/settings.go` lists every setting with its key, field name and limit. `src/api.go` has the routes, `src/configuration.go` the environment variables and `config.yaml`, `src/db/` the Postgres access.
 - The tables hold one row per setting, with a text value. There are no migrations, so a column per setting could not be added to later.
 - A stored value that is missing or invalid gives `500` and is logged. It is never replaced by a guess.
-- authorization-server asks for the token lifetime at every login, so nobody can sign in while this service is down, or upload.
+- authorization-server asks for the token lifetime at every login, so nobody can sign in while this service is down, or upload or register.
 - `src/metrics.go` has the metrics. They publish the value of each system setting, which is public anyway.
 
 ## Adding a setting

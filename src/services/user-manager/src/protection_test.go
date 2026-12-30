@@ -28,6 +28,7 @@ func newLimitedAPI(store userStore, trustedProxies int) *api {
 	return &api{
 		config:    configuration{trustedProxies: trustedProxies},
 		store:     store,
+		limit:     unlimited(),
 		byAddress: ratelimit.New(registrationsPerAddress, registrationWindow),
 		hashes:    ratelimit.NewGate(maxHashes),
 	}
@@ -226,7 +227,7 @@ func TestServiceKeyStaysHidden(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	broken := storeWithAlice()
-	broken.err = errStore
+	broken.err, broken.countErr = errStore, errStore
 	for _, store := range []*fakeStore{storeWithAlice(), broken} {
 		for _, path := range []string{"/user/alice", "/user/nobody", "/", "/nowhere"} {
 			for _, key := range []string{testServiceKey, testServiceKey + "x"} {

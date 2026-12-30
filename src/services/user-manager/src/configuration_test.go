@@ -14,6 +14,7 @@ func clearEnvironment(t *testing.T) {
 	for _, name := range []string{
 		"PORT", "METRICS_PORT", "ROOT_PATH", "VERSION", "DATABASE_NAME", "DATABASE_ADDRESS", "DATABASE_PORT",
 		"DATABASE_USERNAME", "DATABASE_PASSWORD", "SERVICE_KEY", "TRUSTED_PROXIES",
+		"GATEWAY_URL",
 	} {
 		t.Setenv(name, "") // Registers the restore.
 		if err := os.Unsetenv(name); err != nil {
@@ -28,6 +29,7 @@ func TestLoadConfiguration(t *testing.T) {
 		version:     "0.0.0",
 		port:        8004,
 		metricsPort: 8104,
+		gatewayURL:  "http://host.docker.internal:8000",
 		database: db.Config{
 			Name:     "user_manager",
 			Address:  "host.docker.internal",
@@ -55,13 +57,14 @@ func TestLoadConfiguration(t *testing.T) {
 				"PORT": "9000", "METRICS_PORT": "9100", "ROOT_PATH": "/users", "VERSION": "1.2.3",
 				"DATABASE_NAME": "accounts", "DATABASE_ADDRESS": "db.example",
 				"DATABASE_PORT": "6543", "DATABASE_USERNAME": "svc", "DATABASE_PASSWORD": "pw",
-				"TRUSTED_PROXIES": "2",
+				"TRUSTED_PROXIES": "2", "GATEWAY_URL": "https://gateway.example:8443",
 			},
 			configuration{
 				rootPath:    "/users",
 				version:     "1.2.3",
 				port:        9000,
 				metricsPort: 9100,
+				gatewayURL:  "https://gateway.example:8443",
 				database: db.Config{
 					Name: "accounts", Address: "db.example", Port: 6543, Username: "svc", Password: "pw",
 				},
@@ -124,6 +127,18 @@ func TestServiceKeyIsRequired(t *testing.T) {
 	t.Setenv("SERVICE_KEY", key)
 	if config, err := loadConfiguration(); err != nil || config.serviceKey != key {
 		t.Errorf("a key of 32 characters: %v", err)
+	}
+}
+
+// TC78
+func TestInvalidGatewayURL(t *testing.T) {
+	for _, value := range []string{"gateway:80", "", "ftp://x"} {
+		clearEnvironment(t)
+		t.Setenv("SERVICE_KEY", testServiceKey)
+		t.Setenv("GATEWAY_URL", value)
+		if _, err := loadConfiguration(); err == nil || !strings.Contains(err.Error(), "GATEWAY_URL") {
+			t.Errorf("GATEWAY_URL=%q: error = %v, want one that names it", value, err)
+		}
 	}
 }
 

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 
 import {
   ApiError,
+  endSession,
   errorText,
   getSettings,
   listReceipts,
@@ -19,7 +20,7 @@ import ReceiptRow from '../components/ReceiptRow.vue'
 import SettingsDialog from '../components/SettingsDialog.vue'
 import { nextDeadline, receiptStatus, today, type Status } from '../deadlines'
 import { t, type Messages, type Text } from '../i18n'
-import { clearToken, signInNotice } from '../session'
+import { clearToken, getToken, signInNotice } from '../session'
 
 const pageSize = 25
 
@@ -147,6 +148,8 @@ function sessionEnded(): void {
 }
 
 function signOut(): void {
+  const token = getToken()
+  if (token) endSession(token)
   clearToken()
   router.push({ name: 'login' })
 }

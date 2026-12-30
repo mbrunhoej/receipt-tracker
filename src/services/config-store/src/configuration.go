@@ -68,6 +68,7 @@ func loadConfiguration() (configuration, error) {
 type configurationFile struct {
 	TokenExpireSeconds string `yaml:"token_expire_seconds"`
 	StorageQuotaMib    string `yaml:"storage_quota_mib"`
+	MaxAccounts        string `yaml:"max_accounts"`
 	ReceiptDefaults    struct {
 		RightOfComplaintMonths string `yaml:"right_of_complaint_months"`
 		WarrantyMonths         string `yaml:"warranty_months"`
@@ -93,6 +94,7 @@ func parseSystemSettings(content []byte) (db.Settings, error) {
 	}{
 		{"token_expire_seconds", tokenExpireSeconds, file.TokenExpireSeconds},
 		{"storage_quota_mib", storageQuotaMib, file.StorageQuotaMib},
+		{"max_accounts", maxAccounts, file.MaxAccounts},
 		{"receipt_defaults.right_of_complaint_months", rightOfComplaintMonths,
 			file.ReceiptDefaults.RightOfComplaintMonths},
 		{"receipt_defaults.warranty_months", warrantyMonths, file.ReceiptDefaults.WarrantyMonths},

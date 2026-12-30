@@ -77,10 +77,9 @@ End with one line per agent: its verdict, or why it was skipped.
 Found by reading the code, except those marked (tested). Delete entries as they are fixed.
 
 Security:
-- Anyone can register, and each account gets the storage quota, so many accounts can still fill the storage. There is no way to close registration.
-- Signing out only deletes the browser's cookie. The token itself works until it expires (`token_expire_seconds`).
-- Someone with several addresses can block sign-in to a username for 15 minutes at a time, by using up its failed attempts.
-- Four accounts that upload very slowly at the same time can keep others from uploading, because file-vault takes four uploads at a time.
+- While registration is open, a stranger can take all the accounts `max_accounts` allows, and accounts cannot be deleted in the app. Create your own accounts first, then set it to 0.
+- Someone with several addresses can block sign-in to a username for 15 minutes at a time, by using up its failed attempts. Addresses that signed in with it in the last 30 days, since the last restart of authorization-server, are not affected.
+- Four accounts that upload very slowly at the same time can keep others from uploading, because file-vault takes four uploads at a time. `max_accounts` limits who can do this.
 
 Helm chart:
 - The published images date from July 2025, before the services were rewritten in Go, and config-store has none, so the chart's default images do not work until CI publishes new ones.

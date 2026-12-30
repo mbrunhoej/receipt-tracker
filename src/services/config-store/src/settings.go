@@ -31,6 +31,8 @@ var (
 	tokenExpireSeconds = setting{"token_expire_seconds", "tokenExpireSeconds", math.MaxUint32}
 	// storageQuotaMib is how much each user can store in file-vault. 0 means nothing.
 	storageQuotaMib = setting{"storage_quota_mib", "storageQuotaMib", math.MaxUint32}
+	// maxAccounts is how many users can register. 0 closes registration.
+	maxAccounts = setting{"max_accounts", "maxAccounts", math.MaxUint32}
 )
 
 // userSettings are the ones each user can change. All of them must be in systemSettings too, which
@@ -40,6 +42,7 @@ var userSettings = []setting{rightOfComplaintMonths, warrantyMonths}
 // systemSettings apply to the whole installation. Anyone can read them, so none may be a secret.
 var systemSettings = []setting{
 	rightOfComplaintMonths, warrantyMonths, tokenExpireSeconds, storageQuotaMib,
+	maxAccounts,
 }
 
 func (s setting) parse(value string) (int64, bool) {

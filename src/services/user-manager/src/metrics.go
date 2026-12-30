@@ -14,8 +14,8 @@ import (
 var (
 	registrations = metrics.StartAtZero(promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "users_registrations_total",
-		Help: "Attempts to register: success, unreadable, missing_field, invalid_username, invalid_password, username_taken, rate_limited, busy or error.",
-	}, []string{"result"}), "success", "unreadable", "missing_field", "invalid_username", "invalid_password", "username_taken", "rate_limited", "busy", "error")
+		Help: "Attempts to register: success, unreadable, missing_field, invalid_username, invalid_password, username_taken, rate_limited, closed (no room for more accounts), busy or error.",
+	}, []string{"result"}), "success", "unreadable", "missing_field", "invalid_username", "invalid_password", "username_taken", "rate_limited", "closed", "busy", "error")
 	rejectedCredentials = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "users_rejected_credentials_total",
 		Help: "Registrations refused by a rule for usernames or passwords, by rule.",

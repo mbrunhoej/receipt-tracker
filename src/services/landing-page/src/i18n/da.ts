@@ -184,6 +184,7 @@ export const da: Messages = {
 
   serverReasons: {
     // user-manager
+    'Registration is closed.': 'Der kan ikke oprettes flere konti her.',
     'Username already exists.': 'Brugernavnet er optaget.',
     'Username must be alpha numeric.': 'Brugernavnet må kun indeholde bogstaver og tal.',
     'Username must start with a letter.': 'Brugernavnet skal starte med et bogstav.',

@@ -83,8 +83,12 @@ user_manager:
 token_expire_seconds: 3600
 
 # How much each user can store, in MiB. Every file counts as at least 64 KiB. 0 means that nobody can
-# upload. Anyone who can register gets this much, so compare it with the size of your storage.
+# upload.
 storage_quota_mib: 500
+
+# How many accounts there can be. Once there are this many, nobody else can register; existing accounts
+# keep working. 0 closes registration. This times storage_quota_mib is the most that can be stored.
+max_accounts: 20
 
 # How long after the purchase the deadlines of a new receipt end, in months. Users can change their
 # own in the app. 0 leaves the date blank.
@@ -157,7 +161,12 @@ authorization_server:
     tag: latest
     pullPolicy: Always
 
-  hashingKey: 
+  # The key that signs the tokens. With generate it is random and kept on upgrades, in a Secret named
+  # authorization-server. If the chart is rendered without access to the cluster, as Argo CD does, it
+  # would change each time and sign everyone out: set generate to false there and name a Secret of your
+  # own, with the key under secretKey. When you turn generate off later, give yours another name,
+  # because Helm then deletes the generated one.
+  hashingKey:
     generate: true
     existingSecretName: authorization-server
     secretKey: hashing-key
@@ -195,6 +204,21 @@ route:
   parentRefs:
     - name: lan
       namespace: envoy-gateway-system
+
+  # How long an upload or download may take in all. Without it the Gateway decides, and Envoy's default
+  # of 15s cuts off large files. file-vault itself stops after 3 minutes. Needs Gateway API v1.2 or
+  # newer: leave it empty with an older one.
+  fileVaultTimeout: 180s
+
+  # Answers plain HTTP with a redirect to https on the standard port. Needs sectionName in parentRefs
+  # above.
+  httpsRedirect:
+    enabled: false
+    # The Gateway's listener for plain HTTP, for example:
+    # - name: lan
+    #   namespace: envoy-gateway-system
+    #   sectionName: http
+    parentRefs: []
 
 # Every component serves Prometheus metrics inside the cluster, without authentication.
 metrics:
@@ -271,12 +295,16 @@ postgresql:
       tag: v0.21.1
       pullPolicy: IfNotPresent
 
-  # Change the password before the first install: this one is public. The services sign in with these
-  # too, unless their own settings name a Secret. Postgres reads them only when it creates its data, so
-  # changing them later does not change the server, and the services could no longer sign in.
+  # The services sign in with these too, unless their own settings name a Secret. Postgres reads them
+  # only when it creates its data, so changing them later does not change the server, and the services
+  # could no longer sign in.
   auth:
     username: postgres
-    password: postgres
+    # Empty means the password this release already has, or a random one at the first install. It is in
+    # the Secret <release>-postgresql, which stays after helm uninstall, like the volume. Set it yourself
+    # if enabled is false, or if the chart is rendered without access to the cluster, as Argo CD does:
+    # it would change each time.
+    password: ""
 
   persistence:
     enabled: true

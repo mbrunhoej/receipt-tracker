@@ -34,15 +34,19 @@ var (
 		Name: "auth_introspections_total",
 		Help: "Checks of a token: active, missing, not_found, bad_signature or error.",
 	}, []string{"result"}), "active", "missing", "not_found", "bad_signature", "error")
+	logouts = metrics.StartAtZero(promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "auth_logouts_total",
+		Help: "Requests to sign out: success, missing (no token was sent) or error.",
+	}, []string{"result"}), "success", "missing", "error")
 	cacheDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "cache_operation_duration_seconds",
-		Help:    "Time Valkey took to save or find a token.",
+		Help:    "Time Valkey took to save, find or delete a token.",
 		Buckets: []float64{.0001, .0005, .001, .0025, .005, .01, .025, .05, .1, .5, 1, 5, 10},
 	}, []string{"operation"})
 	cacheErrors = metrics.StartAtZero(promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "cache_operation_errors_total",
 		Help: "Operations on Valkey that failed. A token that is not there is not a failure.",
-	}, []string{"operation"}), "save_token", "find_token")
+	}, []string{"operation"}), "save_token", "find_token", "delete_token")
 
 	storedKeys = prometheus.NewDesc("cache_stored_keys",
 		"Keys in Valkey, one for each token that is still valid. Every replica reports all of them.", nil, nil)

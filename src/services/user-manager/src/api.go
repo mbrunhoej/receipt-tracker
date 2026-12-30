@@ -24,12 +24,10 @@ const (
 
 	registrationWindow      = time.Hour
 	registrationsPerAddress = 10
-	// maxHashes run at a time, because each keeps a processor busy for a while.
+	// maxHashes registrations run at a time, because each keeps a processor busy for a while.
 	maxHashes = 2
 	hashWait  = 3 * time.Second
 )
-
-var errBusy = errors.New("too many passwords are being hashed")
 
 var corsPolicy = httpapi.CORSPolicy{
 	Origins: []string{"http://api.receipt-tracker.lan"},
@@ -43,17 +41,24 @@ type userStore interface {
 	GetUser(ctx context.Context, username string) (db.User, error)
 }
 
+// accountLimit is implemented by systemAccountLimit.
+type accountLimit interface {
+	// MaxAccounts returns how many accounts there may be. With 0, nobody can register.
+	MaxAccounts(ctx context.Context) (int64, error)
+}
+
 type api struct {
 	config configuration
 	store  userStore
+	limit  accountLimit
 
 	byAddress *ratelimit.Limiter
 	hashes    ratelimit.Gate
 }
 
-func newAPI(config configuration, store userStore) http.Handler {
+func newAPI(config configuration, store userStore, limit accountLimit) http.Handler {
 	a := &api{
-		config: config, store: store,
+		config: config, store: store, limit: limit,
 		byAddress: ratelimit.New(registrationsPerAddress, registrationWindow),
 		hashes:    ratelimit.NewGate(maxHashes),
 	}
@@ -127,13 +132,26 @@ func (a *api) createUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "Too many attempts. Try again later.")
 		return
 	}
-	hash, err := a.hash(r.Context(), password)
-	if errors.Is(err, errBusy) {
+	// Kept until the account is stored, so that few can pass the check for the last place together.
+	if err := a.hashes.EnterWithin(r.Context(), hashWait); err != nil {
 		countRegistration("busy")
 		ratelimit.SetRetryAfter(w, hashWait)
 		writeError(w, http.StatusServiceUnavailable, "The server is busy. Try again in a moment.")
 		return
 	}
+	defer a.hashes.Leave()
+	open, err := a.hasRoom(r.Context())
+	if err != nil {
+		countRegistration("error")
+		internalError(w, "Checking the number of accounts failed", err)
+		return
+	}
+	if !open {
+		countRegistration("closed")
+		writeError(w, http.StatusForbidden, "Registration is closed.")
+		return
+	}
+	hash, err := hashPassword(password)
 	if err != nil {
 		countRegistration("error")
 		internalError(w, "Hashing a password failed", err)
@@ -155,20 +173,26 @@ func (a *api) createUser(w http.ResponseWriter, r *http.Request) {
 	httpapi.WriteJSON(w, http.StatusOK, map[string]string{"result": "success"})
 }
 
-// hash returns errBusy if there was no time for it.
-func (a *api) hash(ctx context.Context, password string) (string, error) {
-	if err := a.hashes.EnterWithin(ctx, hashWait); err != nil {
-		return "", errBusy
+// hasRoom says whether there may be another account. The limit can be exceeded by one, or more with
+// several replicas, because maxHashes registrations run at a time.
+func (a *api) hasRoom(ctx context.Context) (bool, error) {
+	allowed, err := a.limit.MaxAccounts(ctx)
+	if err != nil {
+		return false, err
 	}
-	defer a.hashes.Leave()
+	count, err := a.store.CountUsers(ctx)
+	return count < allowed, err
+}
+
+func hashPassword(password string) (string, error) {
 	start := time.Now()
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 	hashDuration.Observe(time.Since(start).Seconds())
 	return string(hash), err
 }
 
-// getUser is only for other services, which need the service key. It returns the password hash because authorization-server checks passwords with it.
-// Never log the response.
+// getUser is only for other services, which need the service key. It returns the
+// password hash because authorization-server checks passwords with it. Never log the response.
 func (a *api) getUser(w http.ResponseWriter, r *http.Request) {
 	username := r.PathValue("user")
 	user, err := a.store.GetUser(r.Context(), username)

@@ -9,9 +9,10 @@ COPY common/ /build/common/
 COPY services/user-manager/src/ src/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /user-manager ./src
 
-# The binary is static and makes no outgoing TLS connections, so it needs nothing else.
+# The binary is static. The certificates are for a GATEWAY_URL that uses https.
 FROM scratch
 
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /user-manager /user-manager
 USER 65532:65532
 

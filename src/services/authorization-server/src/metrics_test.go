@@ -39,6 +39,8 @@ func TestRouteLabels(t *testing.T) {
 		{"BREW", "/token", 405, "/token"},
 		{"POST", "/introspect", 401, "/introspect"},
 		{"GET", "/introspect", 405, "/introspect"},
+		{"POST", "/logout", 200, "/logout"},
+		{"GET", "/logout", 405, "/logout"},
 		{"GET", "/token/", 404, "unmatched"},
 		{"BREW", "/nowhere", 404, "unmatched"},
 	})

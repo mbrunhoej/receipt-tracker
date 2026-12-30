@@ -12,7 +12,7 @@ description: What the gateway service does and why. Use when working in src/serv
 ## How it works
 
 - `SERVICES_FILE_PATH` points to the YAML map of service name to `host:port`. Locally that is `deploy/local/gateway/services.yaml`; in Kubernetes it comes from the Helm ConfigMap.
-- Five kinds of calls use it: authorization-server to user-manager, authorization-server to config-store for the token lifetime, file-vault to config-store for the storage quota, the token checks of receipt-manager, file-vault and config-store to authorization-server, and receipt-manager to file-vault when a file is attached to a receipt. Uploads and downloads do not pass through it.
+- Six kinds of calls use it: authorization-server to user-manager, authorization-server to config-store for the token lifetime, file-vault to config-store for the storage quota, user-manager to config-store for the number of accounts, the token checks of receipt-manager, file-vault and config-store to authorization-server, and receipt-manager to file-vault when a file is attached to a receipt. Uploads and downloads do not pass through it.
 - `GET /` returns the gateway's own version metadata. `make run-solution` uses it to see that the gateway is up.
 - Method, path encoding, query, headers and body pass through unchanged, binary data included. Only hop-by-hop headers are dropped. Redirects go back to the caller.
 - An unknown service gives `404`, an unreachable one `502`, and one that takes more than 30 seconds to start responding `504`, all as `{"detail": ...}`. The cause is only logged.

@@ -85,6 +85,10 @@ spec:
       backendRefs:
         - name: {{ .Release.Name }}-file-vault
           port: {{ .Values.file_vault.service.port }}
+      {{- with .Values.route.fileVaultTimeout }}
+      timeouts:
+        request: {{ . | quote }}
+      {{- end }}
     - matches:
         - path:
             type: PathPrefix
@@ -92,4 +96,41 @@ spec:
       backendRefs:
         - name: {{ .Release.Name }}-landing-page
           port: {{ .Values.landingPage.service.port }}
+{{- if .Values.route.httpsRedirect.enabled }}
+{{- $redirect := .Values.route.httpsRedirect }}
+{{- $message := "route.httpsRedirect.parentRefs must name the Gateway and, as sectionName, its listener for plain HTTP" }}
+{{- if not $redirect.parentRefs }}
+{{- fail $message }}
+{{- end }}
+{{- range $redirect.parentRefs }}
+{{- if not (and (kindIs "map" .) (get . "name") (get . "sectionName")) }}
+{{- fail $message }}
+{{- end }}
+{{- if has . $.Values.route.parentRefs }}
+{{- fail "route.httpsRedirect.parentRefs and route.parentRefs name the same listener: HTTPS would redirect to itself" }}
+{{- end }}
+{{- end }}
+{{- range .Values.route.parentRefs }}
+{{- if not (get . "sectionName") }}
+{{- fail "route.httpsRedirect needs a sectionName in every route.parentRefs, or the app would still answer on plain HTTP" }}
+{{- end }}
+{{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Release.Name }}-https-redirect
+  namespace: {{ .Release.Namespace }}
+spec:
+  parentRefs:
+    {{- toYaml $redirect.parentRefs | nindent 4 }}
+  hostnames:
+    - {{ .Values.route.host }}
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
+{{- end }}
 {{- end }}

@@ -66,6 +66,7 @@ func newLimitedAPI(users userFinder, store tokenStore) *api {
 		config: configuration{hashingKey: testKey}, users: users, settings: &deadlineSettings{}, tokens: store,
 		byAddress:      ratelimit.New(loginsPerAddress, loginWindow),
 		byUsername:     ratelimit.New(loginsPerUser, loginWindow),
+		known:          ratelimit.New(1, knownFor),
 		passwordChecks: ratelimit.NewGate(maxPasswordChecks),
 	}
 }
@@ -239,9 +240,10 @@ func TestSuccessDoesNotClearTheFailures(t *testing.T) {
 	handler := newProtectedHandler(quickUsers(t), &fakeStore{})
 	fail(t, handler, "alice", 99)
 	issuedToken(t, send(handler, from("203.0.113.5", loginRequest("alice", testPassword))))
-	response := send(handler, from("203.0.113.5", loginRequest("alice", "wrong")))
+	// From another address, because the one that signed in is known now and has its own rules.
+	response := send(handler, from("198.51.100.7", loginRequest("alice", "wrong")))
 	assertJSON(t, response, http.StatusUnauthorized, invalidCredentialsBody)
-	assertTooMany(t, send(handler, from("203.0.113.5", loginRequest("alice", "wrong"))))
+	assertTooMany(t, send(handler, from("198.51.100.7", loginRequest("alice", "wrong"))))
 }
 
 // A failure that is not the user's must not lock them out, but does count for the address.

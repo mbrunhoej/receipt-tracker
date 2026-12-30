@@ -50,9 +50,11 @@ type fakeStore struct {
 	live      map[string]string
 	saved     []savedToken
 	lookups   []string
+	deleted   []string
 	deadlines []time.Duration
 	saveErr   error
 	findErr   error
+	deleteErr error
 }
 
 func storeWith(tokens map[string]string) *fakeStore {
@@ -95,6 +97,17 @@ func (s *fakeStore) FindToken(ctx context.Context, token string) (string, error)
 		return "", errTokenNotFound
 	}
 	return userID, nil
+}
+
+func (s *fakeStore) DeleteToken(ctx context.Context, token string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.record(ctx)
+	s.deleted = append(s.deleted, token)
+	if s.deleteErr == nil {
+		delete(s.live, token)
+	}
+	return s.deleteErr
 }
 
 // fakeGateway replaces the gateway and the services behind it.
@@ -668,7 +681,7 @@ func TestRoutes(t *testing.T) {
 			request.Header.Set("Authorization", "Bearer "+pythonToken)
 			assertJSON(t, send(handler, request), http.StatusOK, aliceActiveBody)
 
-			for _, path := range []string{"/token", "/introspect"} {
+			for _, path := range []string{"/token", "/introspect", "/logout"} {
 				response := send(handler, httptest.NewRequest(http.MethodGet, prefix+path, nil))
 				if response.Code != http.StatusMethodNotAllowed {
 					t.Errorf("GET %s = %d, want 405", path, response.Code)

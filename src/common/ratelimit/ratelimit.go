@@ -66,6 +66,27 @@ func (l *Limiter) Return(key string) {
 	}
 }
 
+// Restart begins a new window for the key now, with one attempt used.
+func (l *Limiter) Restart(key string) {
+	hash := sha256.Sum256([]byte(key))
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.windows[hash] == nil && len(l.windows) >= maxKeys {
+		l.makeRoom(now)
+	}
+	l.windows[hash] = &window{used: 1, ends: now.Add(l.window)}
+}
+
+// Used says whether the key has any attempts in its current window. It does not count one.
+func (l *Limiter) Used(key string) bool {
+	hash := sha256.Sum256([]byte(key))
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	current := l.windows[hash]
+	return current != nil && current.used > 0 && time.Now().Before(current.ends)
+}
+
 // makeRoom removes the windows that have ended. If there are none, it removes some others, so that
 // this slow step is not repeated for every new key.
 func (l *Limiter) makeRoom(now time.Time) {

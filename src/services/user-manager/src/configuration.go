@@ -12,6 +12,7 @@ type configuration struct {
 	port     int
 	// metricsPort serves the metrics, apart from the API so that they stay private.
 	metricsPort int
+	gatewayURL  string
 	database    postgres.Config
 	// serviceKey is what a service must send to look up a user.
 	serviceKey string
@@ -32,6 +33,10 @@ func loadConfiguration() (configuration, error) {
 	if err != nil {
 		return configuration{}, err
 	}
+	gatewayURL, err := environment.URL("GATEWAY_URL", "http://host.docker.internal:8000")
+	if err != nil {
+		return configuration{}, err
+	}
 	serviceKey, err := servicekey.Load()
 	if err != nil {
 		return configuration{}, err
@@ -45,6 +50,7 @@ func loadConfiguration() (configuration, error) {
 		version:        environment.String("VERSION", "0.0.0"),
 		port:           port,
 		metricsPort:    metricsPort,
+		gatewayURL:     gatewayURL,
 		database:       database,
 		serviceKey:     serviceKey,
 		trustedProxies: trustedProxies,

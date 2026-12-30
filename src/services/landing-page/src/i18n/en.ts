@@ -194,6 +194,7 @@ export const en = {
    */
   serverReasons: {
     // user-manager
+    'Registration is closed.': 'No more accounts can be created here.',
     'Username already exists.': 'That username is taken.',
     'Username must be alpha numeric.': 'The username can only have letters and numbers.',
     'Username must start with a letter.': 'The username must start with a letter.',
