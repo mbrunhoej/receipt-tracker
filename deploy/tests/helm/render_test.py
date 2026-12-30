@@ -1,5 +1,6 @@
 """Render tests for the Helm chart. Run them with render.sh. The TC numbers are the case IDs."""
 import base64
+import json
 import os
 import re
 import subprocess
@@ -26,6 +27,7 @@ DEPENDENCIES = ("postgresql", "valkey", "rustfs")
 METRICS = "metrics.serviceMonitor."
 MONITORED = [METRICS + "enabled=true"]
 NO_PUSH = "rustfs.config.rustfs.obs_endpoint.enabled=false"
+DASHBOARDS = "metrics.dashboards."
 OWN_KEYS = ["rustfs.secret.generate=false", "rustfs.secret.existingSecret="]
 
 
@@ -88,6 +90,9 @@ RENDERS = {
     "monitored settings": ("rt", MONITORED + [METRICS + "interval=1m", METRICS + "scrapeTimeout=20s",
                                               METRICS + "labels.release=prom"]),
     "not monitored": ("rt", [METRICS + "enabled=false"]),
+    "no dashboards": ("rt", [DASHBOARDS + "enabled=false"]),
+    "dashboard settings": ("rt", [DASHBOARDS + "labels.team=ops", DASHBOARDS + "labels.grafana_dashboard=2",
+                                  DASHBOARDS + "annotations.grafana_folder=Receipts"]),
     "dependencies renamed": ("rt", ["valkey.fullnameOverride=cache", "valkey.service.port=6380",
                                     "rustfs.fullnameOverride=store", "rustfs.service.endpoint.port=9100",
                                     "rustfs.config.rustfs.address=:9100"]),
@@ -106,6 +111,160 @@ RENDERS = {
     for kind in ("LoadBalancer", "NodePort")
 } | {f"{service} secret": ("rt", [service.replace("-", "_") + ".database.credentials.existingSecretName=my-db"])
      for service in SERVICES}
+
+
+# The metrics of the exporters that a dashboard may use: the useful part of what Prometheus read from the
+# versions this chart pins, on 2026-12-30. Take a new name from a real scrape, not from a dashboard.
+EXPORTED = set("""
+pg_up pg_database_size_bytes pg_locks_count pg_settings_max_connections pg_settings_shared_buffers_bytes
+pg_stat_activity_count pg_stat_activity_max_tx_duration pg_stat_bgwriter_buffers_alloc_total
+pg_stat_database_blks_hit pg_stat_database_blks_read pg_stat_database_conflicts pg_stat_database_deadlocks
+pg_stat_database_numbackends pg_stat_database_temp_bytes pg_stat_database_temp_files
+pg_stat_database_tup_deleted pg_stat_database_tup_fetched pg_stat_database_tup_inserted
+pg_stat_database_tup_returned pg_stat_database_tup_updated pg_stat_database_xact_commit
+pg_stat_database_xact_rollback pg_wal_segments pg_wal_size_bytes
+
+redis_up redis_blocked_clients redis_commands_duration_seconds_total redis_commands_failed_calls_total
+redis_commands_processed_total redis_commands_total redis_connected_clients redis_connections_received_total
+redis_cpu_sys_seconds_total redis_cpu_user_seconds_total redis_db_avg_ttl_seconds redis_db_keys
+redis_db_keys_expiring redis_evicted_keys_total redis_expired_keys_total redis_keyspace_hits_total
+redis_keyspace_misses_total redis_mem_fragmentation_ratio redis_memory_max_bytes redis_memory_used_bytes
+redis_memory_used_peak_bytes redis_memory_used_rss_bytes redis_net_input_bytes_total
+redis_net_output_bytes_total redis_rejected_connections_total redis_uptime_in_seconds
+
+rustfs_cluster_capacity_free_bytes rustfs_cluster_capacity_raw_total_bytes
+rustfs_cluster_capacity_usable_total_bytes rustfs_cluster_capacity_used_bytes rustfs_cluster_drive_free_bytes
+rustfs_cluster_drive_total_bytes rustfs_cluster_drive_used_bytes rustfs_cluster_health_drives_count
+rustfs_cluster_health_drives_offline_count rustfs_cluster_health_drives_online_count
+rustfs_drive_runtime_state rustfs_http_server_active_requests rustfs_http_server_failures_total
+rustfs_http_server_request_body_bytes_total rustfs_http_server_requests_total
+rustfs_http_server_response_body_bytes_total rustfs_process_cpu_percent rustfs_process_memory_bytes
+rustfs_process_uptime_seconds rustfs_s3_get_object_total rustfs_s3_http_requests_total
+rustfs_s3_put_object_total
+""".split())
+EXPORTED_HISTOGRAMS = {"rustfs_http_server_request_duration_seconds", "rustfs_s3_get_object_duration_ms",
+                       "rustfs_s3_put_object_duration_ms"}
+# What the Go client adds by itself.
+RUNTIME = set("""go_gc_duration_seconds go_goroutines go_info go_memstats_alloc_bytes go_memstats_heap_alloc_bytes
+go_memstats_heap_inuse_bytes go_memstats_sys_bytes go_threads process_cpu_seconds_total process_max_fds
+process_network_receive_bytes_total process_network_transmit_bytes_total process_open_fds
+process_resident_memory_bytes process_start_time_seconds process_virtual_memory_bytes""".split())
+# Every replica reports the same number for these, because it comes from what they share.
+SHARED_GAUGES = set("""receipts_stored receipts_owners receipts_with_files receipts_attached_files
+receipts_by_deadline files_stored files_stored_bytes files_owners files_largest_owner_bytes users_accounts
+cache_stored_keys settings_users_with_own_settings""".split())
+GRAFANA_VARIABLES = set("""__all __interval __interval_ms __rate_interval __range __range_s __range_ms __from __to
+__url_time_range __field __value __data __series __dashboard __org __user""".split())
+SOURCE = {"type": "prometheus", "uid": "${datasource}"}
+STRING = r'"(?:[^"\\]|\\.)*"'
+SELECTOR = re.compile(r"([a-zA-Z_:][\w:]*)?\{((?:[^{}\"]|%s)*)\}" % STRING)
+MATCHER = re.compile(r"(\w+)\s*(=~|!~|!=|=)\s*(%s)" % STRING)
+AGGREGATIONS = {"sum", "min", "max", "avg", "count", "group", "stddev", "stdvar", "quantile", "count_values"}
+# A function before its bracket, with the labels it keeps or drops, if those come first.
+CALL = re.compile(r"(\w*)\s*(?:\b(by|without)\s*\(([^()]*)\)\s*)?$")
+MODIFIERS = {"by", "without", "on", "ignoring", "group_left", "group_right"}
+
+
+def dashboard_files():
+    folder = os.path.join(CHART, "dashboards")
+    texts = {}
+    for name in sorted(os.listdir(folder)):
+        with open(os.path.join(folder, name)) as file:
+            texts[name] = file.read()
+    return texts
+
+
+def panels(dashboard):
+    """All panels, also those inside a closed row."""
+    for panel in dashboard.get("panels", []):
+        yield panel
+        yield from panels(panel)
+
+
+def variables(dashboard):
+    return dashboard["templating"]["list"]
+
+
+def panel_queries(dashboard):
+    """(panel title, legend, query) of every target."""
+    return [(p["title"], t.get("legendFormat") or "", t["expr"]) for p in panels(dashboard)
+            for t in p.get("targets", [])]
+
+
+def variable_queries(dashboard):
+    return [v["query"]["query"] for v in variables(dashboard) if v["type"] == "query"]
+
+
+def split(query):
+    """The query with each selector as metric{} and each string as "number", the matchers and the strings."""
+    selectors, strings = [], []
+
+    def replace(match):
+        if match[0][0] == '"':
+            strings.append(match[0][1:-1])
+            return f'"{len(strings) - 1}"'
+        selectors.append((match[1] or "", [(k, op, v[1:-1]) for k, op, v in MATCHER.findall(match[2])]))
+        return f"{match[1] or ''}{{}}"
+
+    return re.sub(f"{STRING}|{SELECTOR.pattern}", replace, query), selectors, strings
+
+
+def calls(text):
+    """The outermost brackets in a split query: function, by or without or None, its labels, arguments."""
+    depth = start = 0
+    for at, char in enumerate(text):
+        if char == "(":
+            start, depth = (start if depth else at), depth + 1
+        elif char == ")":
+            depth -= 1
+            name, how, labels = CALL.search(text[:start]).groups()
+            if depth == 0 and name not in MODIFIERS:
+                after = re.match(r"\s*(by|without)\s*\(([^()]*)\)", text[at + 1:])
+                how, labels = after.groups() if after else (how, labels)
+                yield name, how, re.findall(r"\w+", labels or ""), text[start + 1:at]
+
+
+def survives(label, text, strings):
+    """Whether the label is still there in the result of a split query, as far as the query decides that."""
+    for name, how, labels, arguments in calls(text):
+        if name == "label_replace" and strings[int(re.findall(r'"(\d+)"', arguments)[-4])] == label:
+            continue
+        if name in ("vector", "scalar") or (name == "histogram_quantile" and label == "le"):
+            return False
+        if name in AGGREGATIONS and (how is None or (label in labels) != (how == "by")):
+            return False
+        if not survives(label, arguments, strings):
+            return False
+    return True
+
+
+def aggregation(text, at):
+    """The innermost aggregation around a position in a split query."""
+    depth = 0
+    for i in range(at - 1, -1, -1):
+        depth += (text[i] == ")") - (text[i] == "(")
+        if depth < 0:
+            depth, name = 0, CALL.search(text[:i])[1]
+            if name in AGGREGATIONS:
+                return name
+    return None
+
+
+def defined_metrics():
+    """The metrics that the code of this repository defines, with their types."""
+    source, found = os.path.join(CHART, "../../src"), {}
+    for folder, _, names in os.walk(source):
+        for name in names:
+            if name.endswith(".go") and not name.endswith("_test.go"):
+                with open(os.path.join(folder, name)) as file:
+                    text = file.read()
+                found |= {metric: kind.lower() for kind, metric in
+                          re.findall(r'(Counter|Gauge|Histogram)Opts\{\s*Name:\s*"(\w+)"', text)}
+                found |= dict.fromkeys(re.findall(r'NewDesc\(\s*"(\w+)"', text), "other")
+    with open(os.path.join(source, "services/landing-page/metrics.js")) as file:
+        text = file.read()
+    return found | dict(re.findall(r"^  (\w+): \['(counter|gauge|histogram)'", text, re.M)
+                        + re.findall(r"# TYPE (\w+) (counter|gauge|histogram)", text))
 
 
 def helm(*args, values=()):
@@ -961,6 +1120,179 @@ class ChartTest(unittest.TestCase):
                 _, server, exporter = self.dependency(docs, dependency)
                 self.assertIsNone(exporter)
                 self.assertFalse(self.env(docs, server).get("RUSTFS_OBS_METRIC_ENDPOINT"))
+
+    def dashboards(self, docs):
+        """The ConfigMaps of the dashboards, by file name."""
+        found = [d for d in docs if d["kind"] == "ConfigMap" and any(k.endswith(".json") for k in d.get("data") or {})]
+        for doc in found:
+            self.assertEqual(len(doc["data"]), 1, doc["metadata"]["name"])
+        by_file = {next(iter(d["data"])): d for d in found}
+        self.assertEqual(len(by_file), len(found), "file names used twice")
+        return by_file
+
+    def parsed_dashboards(self):
+        parsed = [json.loads(text) for text in dashboard_files().values()]
+        self.assertTrue(parsed)
+        return parsed
+
+    def test_tc57_dashboards_are_on_by_default(self):  # TC57
+        files = dashboard_files()
+        self.assertTrue(files)
+        for name in ("default", "receipt-tracker"):
+            with self.subTest(name):
+                found = self.dashboards(self.docs(name))
+                self.assertEqual(sorted(found), sorted(files))
+                for file, doc in found.items():
+                    metadata = doc["metadata"]
+                    self.assertRegex(file, r"^receipt-tracker-.+\.json$")
+                    self.assertEqual(metadata["namespace"], "shop")
+                    self.assertTrue(metadata["name"].startswith(RENDERS[name][0] + "-"), metadata["name"])
+                    self.assertEqual(metadata["labels"]["grafana_dashboard"], "1")
+                    self.assertEqual(json.loads(doc["data"][file]), json.loads(files[file]))
+
+    def test_tc58_switching_dashboards_off(self):  # TC58
+        docs = self.docs("default")
+        removed = ids(self.dashboards(docs).values())
+        self.assertTrue(removed)
+        self.assertEqual(ids(self.docs("no dashboards")), [i for i in ids(docs) if i not in removed])
+
+    def test_tc59_dashboards_do_not_need_the_monitors(self):  # TC59
+        self.assertEqual(self.dashboards(self.docs("not monitored")), self.dashboards(self.docs("default")))
+
+    def test_tc60_dashboard_labels_and_annotations(self):  # TC60
+        docs, before = self.docs("dashboard settings"), self.dashboards(self.docs("default"))
+        after = self.dashboards(docs)
+        self.assertTrue(after)
+        self.assertEqual({f: d["data"] for f, d in after.items()}, {f: d["data"] for f, d in before.items()})
+        for file, doc in after.items():
+            with self.subTest(file):
+                labels = before[file]["metadata"]["labels"] | {"team": "ops", "grafana_dashboard": "2"}
+                self.assertEqual(doc["metadata"]["labels"], labels)
+                self.assertEqual(doc["metadata"]["annotations"], {"grafana_folder": "Receipts"})
+                self.assertNotIn("annotations", before[file]["metadata"])
+        others = yaml.safe_dump([d for d in docs if d not in after.values()])
+        self.assertNotRegex(others, r"team: ops|grafana_dashboard|grafana_folder")
+
+    def test_tc61_no_rustfs_dashboard_without_rustfs(self):  # TC61
+        expected = set(dashboard_files()) - {"receipt-tracker-rustfs.json"}
+        self.assertEqual(len(expected), len(dashboard_files()) - 1)
+        self.assertEqual(set(self.dashboards(self.docs("external"))), expected)
+
+    def test_tc62_dashboards_can_be_loaded_together(self):  # TC62
+        dashboards = self.parsed_dashboards()
+        for key in ("uid", "title"):
+            values = [d[key] for d in dashboards]
+            self.assertTrue(all(values), key)
+            self.assertEqual(sorted(values), sorted(set(values)), key)
+        for dashboard in dashboards:
+            with self.subTest(dashboard["uid"]):
+                self.assertLessEqual(len(dashboard["uid"]), 40)
+                self.assertIsNone(dashboard.get("id"))
+                numbers = [p["id"] for p in panels(dashboard)]
+                self.assertEqual(sorted(numbers), sorted(set(numbers)))
+                self.assertNotRegex(json.dumps(dashboard), r"__inputs|\$\{DS_")
+
+    def test_tc63_queries_follow_the_variables(self):  # TC63
+        for dashboard in self.parsed_dashboards():
+            defined = {v["name"]: v for v in variables(dashboard)}
+            with self.subTest(dashboard["uid"]):
+                self.assertLessEqual({"datasource", "namespace", "release"}, set(defined))
+                self.assertEqual((defined["datasource"]["type"], defined["datasource"]["query"]),
+                                 ("datasource", "prometheus"))
+                users = [p for p in panels(dashboard) if p["type"] != "row"]
+                users += [t for p in panels(dashboard) for t in p.get("targets", [])]
+                users += [v for v in defined.values() if v["type"] == "query"]
+                users += [a for a in dashboard.get("annotations", {}).get("list", []) if not a.get("builtIn")]
+                self.assertEqual([u for u in users if u.get("datasource") != SOURCE], [])
+                used = {a or b for a, b in re.findall(r"\$(?:([a-zA-Z_]\w*)|\{([a-zA-Z_]\w*))", json.dumps(dashboard))}
+                self.assertLessEqual(used, set(defined) | GRAFANA_VARIABLES)
+            for name, variable in defined.items():
+                if variable["type"] != "query" or name == "namespace":
+                    continue
+                with self.subTest(f"{dashboard['uid']}: ${name}"):
+                    query = variable["query"]["query"]
+                    _, selectors, _ = split(query)
+                    self.assertTrue(selectors, query)
+                    for metric, matchers in selectors:
+                        self.assertIn(("namespace", "=", "$namespace"), matchers, metric)
+                        if name == "component":
+                            jobs = [value for key, op, value in matchers if key == "job" and op in ("=", "=~")]
+                            self.assertEqual([v.startswith("$release-") for v in jobs], [True], jobs)
+                    # The names of these two can be overridden, so they are found by a metric only they have.
+                    if name in ("valkey", "rustfs"):
+                        metric = {"valkey": "redis_up", "rustfs": "rustfs_process_uptime_seconds"}[name]
+                        self.assertRegex(query, r"^label_values\(%s\{[^{}]*\}, *job\)$" % metric)
+            self.assertTrue(panel_queries(dashboard))
+            for title, _, query in panel_queries(dashboard):
+                with self.subTest(f"{dashboard['uid']}: {title}"):
+                    text, selectors, _ = split(query)
+                    self.assertTrue(selectors)
+                    for metric, matchers in selectors:
+                        self.assertIn(("namespace", "=", "$namespace"), matchers, metric)
+                        jobs = [(op, value) for key, op, value in matchers if key == "job"]
+                        self.assertEqual(len(jobs), 1, metric)
+                        [(op, value)] = jobs
+                        self.assertRegex(op + value, r"^=~?\$(release-.+|component|valkey|rustfs)$", metric)
+                        if defined.get(value[1:], {}).get("multi"):
+                            self.assertEqual(op, "=~", metric)
+                    # A metric without a selector has no filter at all.
+                    rest = re.sub(r"\b(%s)\s*\([^()]*\)|\[[^]]*\]|[\w:]*\{\}" % "|".join(MODIFIERS), " ", text)
+                    names = set(re.findall(r"(?<![\w:$.])[a-zA-Z_:][\w:]*\b(?!\s*\()", rest))
+                    self.assertLessEqual(names, {"and", "or", "unless", "bool", "offset"})
+
+    def test_tc64_job_matchers_find_the_monitors(self):  # TC64
+        docs = self.docs("default")
+        jobs = set()
+        for monitor in self.monitors(docs):
+            [service] = labelled(docs, monitor["spec"]["selector"]["matchLabels"])
+            jobs.add(service["metadata"]["labels"][monitor["spec"]["jobLabel"]])
+        self.assertEqual(sorted(jobs), monitor_names())
+        patterns = {value if op == "=~" else re.escape(value).replace(r"\$", "$").replace(r"\-", "-")
+                    for dashboard in self.parsed_dashboards()
+                    for query in [q for *_, q in panel_queries(dashboard)] + variable_queries(dashboard)
+                    for _, matchers in split(query)[1]
+                    for key, op, value in matchers if key == "job" and "$release" in value}
+        covered = set()
+        for pattern in patterns:
+            with self.subTest(pattern):
+                # Each name in $release-(a|b) has to match, or one with a typo would go unnoticed.
+                for name in re.sub(r"^\$release-\(?|\)$", "", pattern).split("|"):
+                    self.assertTrue([job for job in jobs if re.fullmatch(f"rt-{name}", job)], name)
+                pattern = pattern.replace("$release", "rt")
+                found = {job for job in jobs if re.fullmatch(pattern, job)}
+                covered |= found
+                self.assertEqual([j for j in monitor_names("rt-2") if re.fullmatch(pattern, j)], [])
+        self.assertEqual(sorted(covered), monitor_names(without=("valkey", "rustfs")))
+
+    def test_tc65_metrics_exist(self):  # TC65
+        defined = defined_metrics()
+        histograms = {name for name, kind in defined.items() if kind == "histogram"} | EXPORTED_HISTOGRAMS
+        known = {"up"} | RUNTIME | EXPORTED | (set(defined) - histograms)
+        known |= {name + end for name in histograms for end in ("_bucket", "_sum", "_count")}
+        for dashboard in self.parsed_dashboards():
+            queries = [q for *_, q in panel_queries(dashboard)] + variable_queries(dashboard)
+            used = {metric for query in queries for metric, _ in split(query)[1]}
+            with self.subTest(dashboard["uid"]):
+                self.assertTrue(used)
+                self.assertEqual(sorted(used - known), [])
+
+    def test_tc66_aggregations(self):  # TC66
+        for dashboard in self.parsed_dashboards():
+            for title, legend, query in panel_queries(dashboard):
+                with self.subTest(f"{dashboard['uid']}: {title}: {legend}"):
+                    text, _, strings = split(query)
+                    for match in re.finditer(r"([\w:]+)\{\}", text):
+                        if match[1] in SHARED_GAUGES:
+                            self.assertEqual(aggregation(text, match.start()), "max", match[1])
+                    for label in re.findall(r"\{\{\s*(\w+)\s*\}\}", legend):
+                        self.assertTrue(survives(label, text, strings), f"{label} in {query}")
+                    pending = [text]
+                    while pending:
+                        for name, _, _, arguments in calls(pending.pop()):
+                            pending.append(arguments)
+                            if name == "histogram_quantile":
+                                self.assertIn("_bucket{}", arguments)
+                                self.assertTrue(survives("le", arguments, strings), query)
 
 
 if __name__ == "__main__":

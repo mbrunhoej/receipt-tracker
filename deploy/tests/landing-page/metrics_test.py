@@ -191,6 +191,110 @@ class LandingPageTest(unittest.TestCase):
                         input=text, check=False)
         self.assertEqual((result.returncode, result.stdout + result.stderr), (0, ""))
 
+    # TC1
+    def test_i18n_tc01_language_addresses_serve_the_app(self):
+        _, _, app = request(APP + "/")
+        for path in ("/en", "/da", "/en/home", "/da/home", "/da/login", "/en/register"):
+            with self.subTest(path):
+                status, headers, body = request(APP + path)
+                self.assertEqual((status, headers["content-type"]), (200, "text/html"))
+                self.assertNotIn("location", headers)
+                self.assertEqual(body, app)
+        plain, danish = request(APP + "/home")[1], request(APP + "/da/home")[1]
+        for name, value in SECURITY.items():
+            with self.subTest(name):
+                self.assertTrue(danish.get(name, "").startswith(value))
+                self.assertEqual(danish[name], plain[name])
+        # A relative address would be looked up below /da/.
+        scripts = re.findall(r'<script\b[^>]*\bsrc="([^"]+)"', app)
+        styles = [re.search(r'\bhref="([^"]+)"', tag).group(1)
+                  for tag in re.findall(r"<link\b[^>]*>", app) if 'rel="stylesheet"' in tag]
+        self.assertTrue(scripts)
+        self.assertTrue(styles)
+        for url in scripts + styles:
+            self.assertTrue(url.startswith("/assets/"), url)
+
+    # TC2
+    def test_i18n_tc02_a_page_is_one_route_in_every_language(self):
+        before = settled()
+        for path in ("/en", "/da", "/da?marker=1", "/en/home", "/da/home", "/da/home?marker=1", "/en/login",
+                     "/da/login", "/en/register", "/da/register"):
+            self.assertEqual(request(APP + path)[0], 200, path)
+        self.assert_counted(before, "http_requests_total", {
+            f'{{method="GET",route="{route}",code="200"}}': count
+            for route, count in (("/", 3), ("/home", 3), ("/login", 2), ("/register", 2))})
+        self.assert_counted(before, "landing_page_app_loads_total", {'{result="full"}': 10})
+        for name in settled():
+            for value in re.findall(r'="([^"]*)"', name):
+                for text in ("marker", "/en", "/da"):
+                    self.assertNotIn(text, value, name)
+
+    # TC3
+    def test_i18n_tc03_other_prefixes_are_not_languages(self):
+        before = settled()
+        for path in ("/de/home", "/english", "/enhome", "/en-US/home", "/en/en/home", "/da/unknown", "/home/en",
+                     "/constructor/home", "/__proto__/home"):
+            self.assertEqual(request(APP + path)[0], 200, path)
+        self.assert_counted(before, "http_requests_total", {'{method="GET",route="other",code="200"}': 9})
+
+    # TC4
+    def test_i18n_tc04_assets_below_a_language_are_the_app(self):
+        _, _, app = request(APP + "/")
+        before = settled()
+        status, _, body = request(APP + "/en/assets/missing.js")
+        self.assertEqual((status, body), (200, app))
+        # The exact changes also show that the route /assets/ did not change.
+        self.assert_counted(before, "http_requests_total", {'{method="GET",route="other",code="200"}': 1})
+        self.assert_counted(before, "landing_page_app_loads_total", {'{result="full"}': 1})
+        self.assert_counted(before, "landing_page_asset_requests_total", {})
+
+    # TC5
+    def test_i18n_tc05_unknown_paths_below_a_language_add_no_series(self):
+        curl("-o", "/dev/null", APP + "/da/unknown")
+        curl("-o", "/dev/null", "-X", "BREW", APP + "/da/unknown")
+        curl("-o", "/dev/null", APP + "/da/home")
+        before = settled()
+        for path in ("/da/unknown[1-50]", "/xx[1-50]/home", "/da/home?[1-50]"):
+            curl("-o", "/dev/null", APP + path)
+        curl("-o", "/dev/null", "-X", "OTHER", APP + "/da/unknown[1-50]")
+        self.assert_counted(before, "http_request_duration_seconds_count", {
+            '{route="other"}': 150, '{route="/home"}': 50})
+        self.assertEqual(sorted(settled()), sorted(before))
+
+    # TC6
+    def test_i18n_tc06_methods_are_counted_below_a_language(self):
+        before = settled()
+        self.assertEqual(request(APP + "/da/login", "-X", "POST")[0], 405)
+        self.assertEqual(request(APP + "/en/login", "--head")[0], 200)
+        self.assertEqual(request(APP + "/da/home", "-X", "BREW")[0], 405)
+        self.assert_counted(before, "http_requests_total", {
+            '{method="POST",route="/login",code="405"}': 1, '{method="HEAD",route="/login",code="200"}': 1,
+            '{method="other",route="/home",code="405"}': 1})
+        self.assert_counted(before, "landing_page_app_loads_total", {})
+
+    # TC21
+    def test_i18n_tc21_trailing_slashes(self):
+        before = settled()
+        for path in ("/en/", "/da/", "/en/home/", "/home/"):
+            self.assertEqual(request(APP + path)[0], 200, path)
+        self.assert_counted(before, "http_requests_total", {
+            '{method="GET",route="/",code="200"}': 2, '{method="GET",route="other",code="200"}': 2})
+
+    # TC22
+    def test_i18n_tc22_metrics_know_every_language_of_the_app(self):
+        def find(path, pattern):
+            with open(os.path.join(SOURCE, path), encoding="utf-8") as file:
+                found = re.search(pattern, file.read(), re.M)
+            self.assertIsNotNone(found, f"{path} no longer has the list where this test looks for it")
+            return found.group(1)
+
+        counted = re.findall(r"""['"]([^'"]+)['"]""", find("metrics.js", r"^const LANGUAGES = \[([^\]]*)\]"))
+        entries = find("src/i18n/index.ts", r"^const messages = \{([^}]*)\}").split(",")
+        # An entry is a code by itself, or a code and the name of its map, as in 'pt-BR': ptBR.
+        shown = [entry.split(":")[0].strip().strip("'\"") for entry in entries if entry.strip()]
+        self.assertTrue(shown)
+        self.assertEqual(sorted(counted), sorted(shown))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

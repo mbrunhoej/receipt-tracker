@@ -5,6 +5,7 @@ import {
   ApiError,
   attachFile,
   createReceipt,
+  errorText,
   removeFile,
   renameFile,
   updateReceipt,
@@ -15,6 +16,7 @@ import {
 } from '../api'
 import { addMonths, dateOnly, today } from '../deadlines'
 import { changedName } from '../fileNames'
+import { t, type Messages, type Text } from '../i18n'
 import DateField from './DateField.vue'
 import FileField from './FileField.vue'
 import FileRow from './FileRow.vue'
@@ -24,8 +26,8 @@ import TextField from './TextField.vue'
 // Without settings the deadlines are not filled in.
 const props = defineProps<{ settings: Settings | null }>()
 const emit = defineEmits<{
-  created: [name: string, problem: string]
-  updated: [id: number, values: NewReceipt, problem: string]
+  created: [name: string, problem: Text | null]
+  updated: [id: number, values: NewReceipt, problem: Text | null]
   unauthenticated: []
 }>()
 
@@ -39,7 +41,7 @@ const emptyReceipt: NewReceipt = {
 
 const dialog = useTemplateRef('dialog')
 const receipt = reactive({ ...emptyReceipt })
-const errors = ref<Partial<Record<keyof NewReceipt | 'form' | `file-${number}`, string>>>({})
+const errors = ref<Partial<Record<keyof NewReceipt | 'form' | `file-${number}`, Text>>>({})
 /** The files to attach on saving. */
 const files = ref<NewFile[]>([])
 /** The receipt being edited, or null when adding one. */
@@ -112,17 +114,17 @@ function rename(id: number, name: string | undefined): void {
 
 function validate(form: HTMLFormElement): boolean {
   errors.value = {}
-  if (!receipt.name.trim()) errors.value.name = 'Give the receipt a name.'
+  if (!receipt.name.trim()) errors.value.name = (t) => t.receiptForm.nameMissing
   // The value of a half-typed date is blank, so without this it would be saved as not set.
   for (const input of form.querySelectorAll<HTMLInputElement>('input[type=date]')) {
     if (!input.validity.valid) {
-      errors.value[input.name as keyof NewReceipt] = 'Enter a complete date, or clear it.'
+      errors.value[input.name as keyof NewReceipt] = (t) => t.receiptForm.dateIncomplete
     }
   }
   const attached = original.value?.files.filter((file) => !removals.value.includes(file.id)) ?? []
   for (const file of [...attached, ...files.value]) {
     if (newNames.value[file.id]?.trim() === '') {
-      errors.value[`file-${file.id}`] = 'Give the file a name.'
+      errors.value[`file-${file.id}`] = (t) => t.files.nameMissing
     }
   }
   const [firstInvalid] = Object.keys(errors.value)
@@ -146,7 +148,7 @@ async function submit(event: Event): Promise<void> {
     else emit('created', name, problem)
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 401) emit('unauthenticated')
-    else errors.value.form = (cause as Error).message
+    else errors.value.form = errorText(cause)
   } finally {
     busy.value = false
   }
@@ -154,31 +156,41 @@ async function submit(event: Event): Promise<void> {
 
 // The receipt is saved by now, so a file that fails must not keep the form open: saving again would
 // make a second receipt, or attach the other files twice. Editing the receipt can put it right.
-async function saveFiles(receiptId: number): Promise<string> {
-  const problems: string[] = []
-  async function attempt(name: string, failed: string, action: Promise<void>): Promise<void> {
+async function saveFiles(receiptId: number): Promise<Text | null> {
+  const problems: Text[] = []
+  async function attempt(
+    action: Promise<void>,
+    failed: (t: Messages, reason: string) => string,
+  ): Promise<void> {
     try {
       await action
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) throw cause
-      problems.push(`“${name}” could not be ${failed}. ${(cause as Error).message}`)
+      const reason = errorText(cause)
+      problems.push((t) => failed(t, reason(t)))
     }
   }
   for (const file of original.value?.files ?? []) {
     if (removals.value.includes(file.id)) {
-      await attempt(file.name, 'deleted', removeFile(receiptId, file.id))
+      await attempt(removeFile(receiptId, file.id), (t, reason) =>
+        t.files.notDeleted(file.name, reason),
+      )
       continue
     }
     const name = changedName(file.name, newNames.value[file.id])
     if (name !== null) {
-      await attempt(file.name, 'renamed', renameFile(receiptId, file.id, name))
+      await attempt(renameFile(receiptId, file.id, name), (t, reason) =>
+        t.files.notRenamed(file.name, reason),
+      )
     }
   }
   for (const file of files.value) {
     const name = changedName(file.name, newNames.value[file.id]) ?? file.name
-    await attempt(name, 'attached', attachFile(receiptId, file.content, name))
+    await attempt(attachFile(receiptId, file.content, name), (t, reason) =>
+      t.files.notAttached(name, reason),
+    )
   }
-  return problems.join(' ')
+  return problems.length ? (t) => problems.map((problem) => problem(t)).join(' ') : null
 }
 
 // Closing while saving would hide whether it worked.
@@ -203,54 +215,54 @@ defineExpose({ open })
       @submit.prevent="submit"
     >
       <h2 id="receipt-dialog-heading" class="text-xl font-bold tracking-tight">
-        {{ original ? 'Edit receipt' : 'Add a receipt' }}
+        {{ original ? t.receiptForm.editHeading : t.receiptForm.addHeading }}
       </h2>
-      <MessageBox v-if="errors.form" tone="error">{{ errors.form }}</MessageBox>
+      <MessageBox v-if="errors.form" tone="error">{{ errors.form(t) }}</MessageBox>
       <TextField
         v-model="receipt.name"
-        label="What did you buy?"
+        :label="t.receiptForm.name"
         name="name"
         maxlength="60"
         autofocus
         autocomplete="off"
-        :error="errors.name"
+        :error="errors.name?.(t)"
       />
       <div class="grid gap-5 sm:grid-cols-2">
         <TextField
           v-model="receipt.boughtAt"
-          label="Shop"
+          :label="t.receiptForm.shop"
           name="boughtAt"
           maxlength="100"
           autocomplete="off"
         />
         <TextField
           v-model="receipt.purchaseDate"
-          label="Purchase date"
+          :label="t.receiptForm.purchaseDate"
           name="purchaseDate"
           type="date"
           max="9999-12-31"
-          :error="errors.purchaseDate"
+          :error="errors.purchaseDate?.(t)"
         />
       </div>
       <div class="grid gap-5 border-t border-dashed border-edge pt-5 sm:grid-cols-2">
         <DateField
           v-model="receipt.rightOfComplaintExpiration"
-          label="Right of complaint until"
+          :label="t.receiptForm.rightOfComplaintUntil"
           name="rightOfComplaintExpiration"
           :purchase="receipt.purchaseDate"
-          :error="errors.rightOfComplaintExpiration"
+          :error="errors.rightOfComplaintExpiration?.(t)"
         />
         <DateField
           v-model="receipt.warrantyExpiration"
-          label="Warranty until"
+          :label="t.receiptForm.warrantyUntil"
           name="warrantyExpiration"
           :purchase="receipt.purchaseDate"
-          :error="errors.warrantyExpiration"
+          :error="errors.warrantyExpiration?.(t)"
         />
       </div>
       <div class="grid gap-5 border-t border-dashed border-edge pt-5">
         <div v-if="original?.files.length">
-          <h3 class="mb-1.5 text-sm font-semibold">Attached files</h3>
+          <h3 class="mb-1.5 text-sm font-semibold">{{ t.files.attached }}</h3>
           <ul class="grid gap-1">
             <FileRow
               v-for="file in original.files"
@@ -259,7 +271,7 @@ defineExpose({ open })
               :new-name="newNames[file.id]"
               :removed="removals.includes(file.id)"
               :disabled="busy"
-              :error="errors[`file-${file.id}`]"
+              :error="errors[`file-${file.id}`]?.(t)"
               @update:new-name="rename(file.id, $event)"
             >
               <button
@@ -268,7 +280,7 @@ defineExpose({ open })
                 :disabled="busy"
                 @click="toggleRemoval(file.id)"
               >
-                {{ removals.includes(file.id) ? 'Keep' : 'Delete' }}
+                {{ removals.includes(file.id) ? t.files.keep : t.files.delete }}
                 <span class="sr-only">{{ file.name }}</span>
               </button>
             </FileRow>
@@ -276,7 +288,7 @@ defineExpose({ open })
         </div>
         <FileField
           v-model="files"
-          :label="original ? 'Add a photo or PDF' : 'Photo or PDF of the receipt'"
+          :label="original ? t.files.addToExisting : t.files.addToNew"
           :disabled="busy"
           :new-names="newNames"
           :errors="errors"
@@ -285,10 +297,10 @@ defineExpose({ open })
       </div>
       <div class="flex justify-end gap-2">
         <button type="button" class="button-quiet" :disabled="busy" @click="dialog?.close()">
-          Cancel
+          {{ t.common.cancel }}
         </button>
         <button class="button-primary" :disabled="busy">
-          {{ busy ? 'Saving…' : original ? 'Save changes' : 'Save receipt' }}
+          {{ busy ? t.common.saving : original ? t.receiptForm.saveChanges : t.receiptForm.saveNew }}
         </button>
       </div>
     </form>

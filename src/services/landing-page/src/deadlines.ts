@@ -1,4 +1,7 @@
+import { computed } from 'vue'
+
 import type { Receipt } from './api'
+import { t } from './i18n'
 
 /** soon: still valid, but for at most soonDays more. none: no date was given. */
 export type Status = 'soon' | 'active' | 'expired' | 'none'
@@ -43,20 +46,23 @@ export function addMonths(date: string, months: number): string {
   return toDateString(result)
 }
 
-const dateFormat = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
+const dateFormat = computed(
+  () =>
+    new Intl.DateTimeFormat(t.value.locale, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }),
+)
 
 export function formatDate(date: string): string {
-  return date ? dateFormat.format(new Date(date)) : ''
+  return date ? dateFormat.value.format(new Date(date)) : ''
 }
 
 export function deadline(expiry: string | null, purchase: string | null, now: string): Deadline {
   const end = dateOnly(expiry)
-  if (!end) return { status: 'none', days: 0, text: 'Not set', remaining: null }
+  if (!end) return { status: 'none', days: 0, text: t.value.deadline.none, remaining: null }
 
   const days = daysBetween(now, end)
   const start = dateOnly(purchase)
@@ -70,15 +76,14 @@ export function deadline(expiry: string | null, purchase: string | null, now: st
 }
 
 function describe(days: number): string {
-  if (days < 0) return 'Expired'
-  if (days === 0) return 'Last day today'
-  if (days === 1) return '1 day left'
-  if (days < 61) return `${days} days left`
+  const texts = t.value.deadline
+  if (days < 0) return texts.expired
+  if (days === 0) return texts.today
+  if (days < 61) return texts.days(days)
   // Two days of slack, so that exactly two years counts as 24 months whatever the leap years.
   const months = Math.floor((days + 2) / 30.4375)
-  if (months < 24) return `${months} months left`
-  const years = Math.floor(months / 12)
-  return months % 12 ? `${years} yr ${months % 12} mo left` : `${years} years left`
+  if (months < 24) return texts.months(months)
+  return texts.years(Math.floor(months / 12), months % 12)
 }
 
 /** Sums up both deadlines: what runs out soon comes first, then whatever is still valid. */

@@ -2,51 +2,52 @@
 import { onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { signIn } from '../api'
+import { errorText, signIn } from '../api'
 import AuthSheet from '../components/AuthSheet.vue'
 import MessageBox from '../components/MessageBox.vue'
 import TextField from '../components/TextField.vue'
+import { t, type Text } from '../i18n'
 import { saveToken, signInNotice, signInUsername } from '../session'
 
 const router = useRouter()
 const username = ref(signInUsername.value)
 const password = ref('')
-const error = ref('')
+const error = ref<Text | null>(null)
 const busy = ref(false)
 
 async function submit(): Promise<void> {
   if (busy.value) return
-  signInNotice.value = ''
-  error.value = ''
+  signInNotice.value = null
+  error.value = null
   if (!username.value || !password.value) {
-    error.value = 'Enter your username and password.'
+    error.value = (t) => t.login.incomplete
     return
   }
   busy.value = true
   try {
     saveToken(await signIn(username.value, password.value))
-    await router.push('/home')
+    await router.push({ name: 'home' })
   } catch (cause) {
-    error.value = (cause as Error).message
+    error.value = errorText(cause)
   } finally {
     busy.value = false
   }
 }
 
 onUnmounted(() => {
-  signInNotice.value = ''
+  signInNotice.value = null
   signInUsername.value = ''
 })
 </script>
 
 <template>
-  <AuthSheet heading="Sign in" intro="See which purchases are still covered.">
+  <AuthSheet :heading="t.login.heading" :intro="t.login.intro">
     <form class="mt-6 grid gap-4" novalidate @submit.prevent="submit">
-      <MessageBox v-if="error" tone="error">{{ error }}</MessageBox>
-      <MessageBox v-else-if="signInNotice" tone="success">{{ signInNotice }}</MessageBox>
+      <MessageBox v-if="error" tone="error">{{ error(t) }}</MessageBox>
+      <MessageBox v-else-if="signInNotice" tone="success">{{ signInNotice(t) }}</MessageBox>
       <TextField
         v-model="username"
-        label="Username"
+        :label="t.common.username"
         name="username"
         autocomplete="username"
         autocapitalize="none"
@@ -54,17 +55,18 @@ onUnmounted(() => {
       />
       <TextField
         v-model="password"
-        label="Password"
+        :label="t.common.password"
         type="password"
         name="password"
         autocomplete="current-password"
       />
       <button class="button-primary mt-2" :disabled="busy">
-        {{ busy ? 'Signing in…' : 'Sign in' }}
+        {{ busy ? t.login.busy : t.login.submit }}
       </button>
     </form>
     <template #footer>
-      New here? <RouterLink to="/register" class="link">Create an account</RouterLink>
+      {{ t.login.newHere }}
+      <RouterLink :to="{ name: 'register' }" class="link">{{ t.login.createAccount }}</RouterLink>
     </template>
   </AuthSheet>
 </template>

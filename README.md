@@ -227,7 +227,8 @@ The gateway forwards requests of the form `/{service}/…` to the host/port list
 
 ## Frontend (Vue 3)
 - Located at `src/services/landing-page`. Written in TypeScript with Vue 3, Vue Router, Tailwind CSS and Vite.
-- Pages are in `src/views`: `/login`, `/register` and `/home`. `/home` lists the receipts with the time left on each deadline, and has search, filters the form for adding or editing one and the files attached to each.
+- Pages are in `src/views`: `login`, `register` and `home`, each under a language: `/en/home`, `/da/home`. Addresses without a language go to the one used last, else the browser's. Home lists the receipts with the time left on each deadline, and has search, filters the form for adding or editing one and the files attached to each.
+- All texts are in `src/i18n`, one file per language. To add a language, see `.claude/skills/landing-page/SKILL.md`.
 - `src/api.ts` makes every request, `src/session.ts` keeps the access token in a `token` cookie, and `src/deadlines.ts` does the date arithmetic.
 - To develop with live reload, start the rest of the system and then Vite, which sends `/api` to `http://localhost:8080`:
   ```bash
@@ -272,6 +273,27 @@ metrics:
     labels:
       release: kube-prometheus-stack # whatever your Prometheus selects by
 ```
+
+### Dashboards
+The chart also installs Grafana dashboards, one ConfigMap each, from `deploy/helm/dashboards`:
+
+| Dashboard | Shows |
+|-----------|-------|
+| Overview | What is stored, the state of the deadlines, what users do, and the health of every component |
+| Services | Requests per route, calls between services, database queries, files, logins and processes, for one component or several |
+| Data stores | Postgres and Valkey |
+| RustFS | Object storage. Left out when `rustfs.enabled` is `false` |
+
+The sidecar of the Grafana chart loads them by their label, `grafana_dashboard: "1"`. `kube-prometheus-stack` has it on and searches all namespaces. With the Grafana chart alone, set `sidecar.dashboards.enabled` to `true` and `sidecar.dashboards.searchNamespace` to `ALL`.
+```yaml
+metrics:
+  dashboards:
+    enabled: true # the default
+    labels:
+      grafana_dashboard: "1" # whatever your sidecar looks for
+    annotations: {} # such as grafana_folder: Receipt Tracker
+```
+They need the metrics above, so they stay empty without the ServiceMonitors, unless Prometheus gives the metrics the same `job` and `namespace` labels in another way. Choose the namespace and the release at the top of each dashboard.
 
 ## Testing
 - Each backend service has Go tests in `_test.go` files beside the code. They need no running containers.

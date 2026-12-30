@@ -2,24 +2,34 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { ApiError, getSettings, listReceipts, type NewReceipt, type Receipt, type Settings } from '../api'
+import {
+  ApiError,
+  errorText,
+  getSettings,
+  listReceipts,
+  type NewReceipt,
+  type Receipt,
+  type Settings,
+} from '../api'
 import AddReceiptDialog from '../components/AddReceiptDialog.vue'
 import AppLogo from '../components/AppLogo.vue'
+import LanguageSwitch from '../components/LanguageSwitch.vue'
 import MessageBox from '../components/MessageBox.vue'
 import ReceiptRow from '../components/ReceiptRow.vue'
 import SettingsDialog from '../components/SettingsDialog.vue'
 import { nextDeadline, receiptStatus, today, type Status } from '../deadlines'
+import { t, type Messages, type Text } from '../i18n'
 import { clearToken, signInNotice } from '../session'
 
 const pageSize = 25
 
 // A receipt that ends soon is still covered, so it is in both filters.
-const filters: { name: string; statuses: Status[] }[] = [
-  { name: 'All', statuses: ['soon', 'active', 'expired', 'none'] },
-  { name: 'Ending soon', statuses: ['soon'] },
-  { name: 'Covered', statuses: ['soon', 'active'] },
-  { name: 'Expired', statuses: ['expired'] },
-  { name: 'No deadlines', statuses: ['none'] },
+const filters: { name: keyof Messages['home']['filters']; statuses: Status[] }[] = [
+  { name: 'all', statuses: ['soon', 'active', 'expired', 'none'] },
+  { name: 'soon', statuses: ['soon'] },
+  { name: 'covered', statuses: ['soon', 'active'] },
+  { name: 'expired', statuses: ['expired'] },
+  { name: 'none', statuses: ['none'] },
 ]
 
 const router = useRouter()
@@ -28,11 +38,11 @@ const settingsDialog = useTemplateRef('settingsDialog')
 
 const receipts = ref<Receipt[] | null>(null)
 const loading = ref(false)
-const error = ref('')
+const error = ref<Text | null>(null)
 const settings = ref<Settings | null>(null)
-const settingsError = ref('')
+const settingsError = ref<Text | null>(null)
 const savedName = ref('')
-const fileError = ref('')
+const fileError = ref<Text | null>(null)
 const now = ref(today())
 
 const search = ref('')
@@ -60,7 +70,7 @@ const matches = computed(() =>
 )
 
 function compare(a: Receipt, b: Receipt): number {
-  if (sort.value === 'name') return a.name.localeCompare(b.name)
+  if (sort.value === 'name') return a.name.localeCompare(b.name, t.value.locale)
   if (sort.value === 'deadline') {
     // Receipts without a coming deadline go last.
     const [first, second] = [a, b].map((receipt) => nextDeadline(receipt, now.value) || '~')
@@ -79,40 +89,40 @@ let unmounted = false
 async function load(): Promise<void> {
   const current = ++latestLoad
   loading.value = true
-  error.value = ''
+  error.value = null
   try {
     const loaded = await listReceipts()
     if (current === latestLoad) receipts.value = loaded
   } catch (cause) {
     if (current !== latestLoad) return
     if (cause instanceof ApiError && cause.status === 401) sessionEnded()
-    else error.value = (cause as Error).message
+    else error.value = errorText(cause)
   } finally {
     if (current === latestLoad) loading.value = false
   }
 }
 
 async function loadSettings(): Promise<void> {
-  settingsError.value = ''
+  settingsError.value = null
   try {
     const loaded = await getSettings()
     if (!unmounted) settings.value = loaded
   } catch (cause) {
     if (unmounted) return
     if (cause instanceof ApiError && cause.status === 401) sessionEnded()
-    else settingsError.value = (cause as Error).message
+    else settingsError.value = errorText(cause)
   }
 }
 
-function saved(name: string, problem: string): void {
+function saved(name: string, problem: Text | null): void {
   savedName.value = name
-  fileError.value = problem && `${problem} Edit the receipt to try again.`
+  fileError.value = problem && ((t) => `${problem(t)} ${t.home.editToRetry}`)
   load()
 }
 
 // Saving an edit replaces all values, so editing again must not start from the old ones, even when
 // loading the list is slow or fails.
-function updated(id: number, values: NewReceipt, problem: string): void {
+function updated(id: number, values: NewReceipt, problem: Text | null): void {
   const receipt = receipts.value?.find((other) => other.id === id)
   if (receipt) {
     receipt.name = values.name
@@ -124,7 +134,7 @@ function updated(id: number, values: NewReceipt, problem: string): void {
   saved(values.name, problem)
 }
 
-function created(name: string, problem: string): void {
+function created(name: string, problem: Text | null): void {
   // The new receipt might not match them.
   search.value = ''
   filter.value = filters[0]!
@@ -132,13 +142,13 @@ function created(name: string, problem: string): void {
 }
 
 function sessionEnded(): void {
-  signInNotice.value = 'Your session has ended. Sign in again.'
+  signInNotice.value = (t) => t.login.sessionEnded
   signOut()
 }
 
 function signOut(): void {
   clearToken()
-  router.push('/login')
+  router.push({ name: 'login' })
 }
 
 // Keeps the days left right in a tab that stays open overnight.
@@ -161,37 +171,46 @@ onUnmounted(() => {
 
 <template>
   <div class="mx-auto max-w-4xl px-4 pb-16 sm:px-6">
-    <header class="flex items-center justify-between py-4">
+    <header class="flex flex-wrap items-center justify-between py-4">
       <AppLogo />
-      <div class="-mr-3 flex">
+      <div class="-mr-3 ml-auto flex">
+        <LanguageSwitch />
         <button
           type="button"
           class="button-quiet"
           :disabled="!settings"
           @click="settingsDialog?.open()"
         >
-          Settings
+          {{ t.home.settings }}
         </button>
-        <button type="button" class="button-quiet" @click="signOut">Sign out</button>
+        <button type="button" class="button-quiet" @click="signOut">{{ t.home.signOut }}</button>
       </div>
     </header>
 
     <main class="pt-4 sm:pt-8">
       <div class="flex flex-wrap items-center justify-between gap-4">
-        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">Receipts</h1>
-        <button type="button" class="button-primary" @click="addDialog?.open()">Add receipt</button>
+        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">{{ t.home.heading }}</h1>
+        <button type="button" class="button-primary" @click="addDialog?.open()">
+          {{ t.home.addReceipt }}
+        </button>
       </div>
 
-      <MessageBox v-if="savedName" tone="success" class="mt-5">Saved “{{ savedName }}”.</MessageBox>
-      <MessageBox v-if="fileError" tone="error" class="mt-5">{{ fileError }}</MessageBox>
+      <MessageBox v-if="savedName" tone="success" class="mt-5">
+        {{ t.home.saved(savedName) }}
+      </MessageBox>
+      <MessageBox v-if="fileError" tone="error" class="mt-5">{{ fileError(t) }}</MessageBox>
       <MessageBox v-if="error" tone="error" class="mt-5">
-        Your receipts could not be loaded. {{ error }}
-        <button type="button" class="ml-1 font-bold underline" @click="load">Try again</button>
+        {{ t.home.receiptsNotLoaded }} {{ error(t) }}
+        <button type="button" class="ml-1 font-bold underline" @click="load">
+          {{ t.common.tryAgain }}
+        </button>
       </MessageBox>
 
       <MessageBox v-if="settingsError" tone="error" class="mt-5">
-        Your settings could not be loaded, so deadlines are not filled in. {{ settingsError }}
-        <button type="button" class="ml-1 font-bold underline" @click="loadSettings">Try again</button>
+        {{ t.home.settingsNotLoaded }} {{ settingsError(t) }}
+        <button type="button" class="ml-1 font-bold underline" @click="loadSettings">
+          {{ t.common.tryAgain }}
+        </button>
       </MessageBox>
 
       <div v-if="receipts?.length" class="mt-6 grid gap-3">
@@ -200,16 +219,16 @@ onUnmounted(() => {
             v-model="search"
             type="search"
             class="input sm:flex-1"
-            aria-label="Search receipts"
-            placeholder="Search by name or shop"
+            :aria-label="t.home.searchLabel"
+            :placeholder="t.home.searchPlaceholder"
           />
-          <select v-model="sort" class="input sm:w-52" aria-label="Sort receipts">
-            <option value="newest">Newest first</option>
-            <option value="deadline">Next deadline first</option>
-            <option value="name">Name A to Z</option>
+          <select v-model="sort" class="input sm:w-52" :aria-label="t.home.sortLabel">
+            <option value="newest">{{ t.home.sort.newest }}</option>
+            <option value="deadline">{{ t.home.sort.deadline }}</option>
+            <option value="name">{{ t.home.sort.name }}</option>
           </select>
         </div>
-        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter receipts">
+        <div class="flex flex-wrap gap-1.5" role="group" :aria-label="t.home.filterLabel">
           <button
             v-for="(option, index) in filters"
             :key="option.name"
@@ -221,7 +240,7 @@ onUnmounted(() => {
             :aria-pressed="option === filter"
             @click="filter = option"
           >
-            {{ option.name }}
+            {{ t.home.filters[option.name] }}
             <span class="ml-1 font-mono font-normal">{{ filterCounts[index] }}</span>
           </button>
         </div>
@@ -230,7 +249,7 @@ onUnmounted(() => {
       <div v-if="receipts || loading" class="sheet-shadow mt-5">
         <div class="sheet" :aria-busy="loading">
           <div v-if="!receipts" role="status" class="px-5 py-6 sm:px-7">
-            <span class="sr-only">Loading your receipts…</span>
+            <span class="sr-only">{{ t.home.loading }}</span>
             <div v-for="row in 3" :key="row" class="animate-pulse py-4" aria-hidden="true">
               <div class="h-5 w-2/5 rounded bg-line" />
               <div class="mt-3 h-4 w-1/4 rounded bg-line" />
@@ -238,24 +257,23 @@ onUnmounted(() => {
           </div>
 
           <div v-else-if="!receipts.length" class="px-6 py-16 text-center">
-            <h2 class="text-xl font-bold tracking-tight">No receipts yet</h2>
+            <h2 class="text-xl font-bold tracking-tight">{{ t.home.emptyHeading }}</h2>
             <p class="mx-auto mt-2 max-w-sm text-muted">
-              Add something you bought, and see here how long you can complain about it or claim the
-              warranty.
+              {{ t.home.emptyText }}
             </p>
             <button type="button" class="button-primary mt-6" @click="addDialog?.open()">
-              Add your first receipt
+              {{ t.home.addFirst }}
             </button>
           </div>
 
           <div v-else-if="!matches.length" class="px-6 py-14 text-center">
-            <h2 class="text-lg font-semibold">No receipts match</h2>
+            <h2 class="text-lg font-semibold">{{ t.home.noMatches }}</h2>
             <button
               type="button"
               class="link mt-2"
               @click="((search = ''), (filter = filters[0]!))"
             >
-              Show all receipts
+              {{ t.home.showAll }}
             </button>
           </div>
 
@@ -275,7 +293,7 @@ onUnmounted(() => {
               class="border-t border-dashed border-line px-5 pt-4 pb-2 text-center"
             >
               <button type="button" class="button-quiet" @click="visibleCount += pageSize">
-                Show more ({{ matches.length - visibleCount }} left)
+                {{ t.home.showMore(matches.length - visibleCount) }}
               </button>
             </div>
           </template>

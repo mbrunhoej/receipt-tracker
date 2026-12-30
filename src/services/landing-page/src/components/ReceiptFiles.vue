@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onUnmounted, ref, useTemplateRef } from 'vue'
 
-import { ApiError, downloadFile, type ReceiptFile } from '../api'
+import { ApiError, downloadFile, errorText, type ReceiptFile } from '../api'
+import { t, type Text } from '../i18n'
 import MessageBox from './MessageBox.vue'
 
 defineProps<{ files: ReceiptFile[] }>()
@@ -9,7 +10,7 @@ const emit = defineEmits<{ unauthenticated: [] }>()
 
 const dialog = useTemplateRef('dialog')
 const busy = ref(false)
-const error = ref('')
+const error = ref<Text | null>(null)
 const picture = ref<{ name: string; url: string; broken: boolean } | null>(null)
 let unmounted = false
 
@@ -17,7 +18,7 @@ let unmounted = false
 async function open(file: ReceiptFile): Promise<void> {
   if (busy.value) return
   busy.value = true
-  error.value = ''
+  error.value = null
   try {
     const url = URL.createObjectURL(await downloadFile(file))
     if (unmounted) {
@@ -33,7 +34,8 @@ async function open(file: ReceiptFile): Promise<void> {
     }
   } catch (cause) {
     if (signedOut(cause)) return
-    error.value = `“${file.name}” could not be opened. ${(cause as Error).message}`
+    const reason = errorText(cause)
+    error.value = (t) => t.files.notOpened(file.name, reason(t))
   } finally {
     busy.value = false
   }
@@ -75,12 +77,12 @@ onUnmounted(() => {
         :disabled="busy"
         @click="open(file)"
       >
-        <span class="sr-only">{{ file.type.startsWith('image/') ? 'Show' : 'Download' }}</span>
+        <span class="sr-only">{{ file.type.startsWith('image/') ? t.files.show : t.common.download }}</span>
         {{ file.name }}
       </button>
-      <span v-if="busy" role="status" class="text-muted">Opening…</span>
+      <span v-if="busy" role="status" class="text-muted">{{ t.files.opening }}</span>
     </div>
-    <MessageBox v-if="error" tone="error" class="mt-2">{{ error }}</MessageBox>
+    <MessageBox v-if="error" tone="error" class="mt-2">{{ error(t) }}</MessageBox>
 
     <dialog
       v-if="picture"
@@ -90,7 +92,7 @@ onUnmounted(() => {
       @close="forgetPicture"
     >
       <p v-if="picture.broken" class="px-2 py-8">
-        This browser cannot show this kind of picture. Download it to open it in another app.
+        {{ t.files.pictureNotShown }}
       </p>
       <img
         v-else
@@ -101,9 +103,11 @@ onUnmounted(() => {
       />
       <div class="mt-3 flex justify-end gap-2">
         <button type="button" class="button-quiet" @click="save(picture.name, picture.url)">
-          Download
+          {{ t.common.download }}
         </button>
-        <button type="button" class="button-primary" @click="dialog?.close()">Close</button>
+        <button type="button" class="button-primary" @click="dialog?.close()">
+          {{ t.files.close }}
+        </button>
       </div>
     </dialog>
   </div>

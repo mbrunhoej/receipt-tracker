@@ -5,6 +5,8 @@
 // Label values come from the fixed lists here, never from what a client sends.
 
 const PAGES = ['/', '/home', '/login', '/register']
+// The codes that can come before a page, as in /da/home. src/i18n/index.ts has the same.
+const LANGUAGES = ['en', 'da']
 const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 const ASSET_TYPES = ['js', 'css', 'woff2', 'svg']
 const CONNECTION_STATES = ['active', 'reading', 'writing', 'waiting']
@@ -26,9 +28,12 @@ function add(series, amount) {
   ngx.shared.metrics.incr(series, amount, 0)
 }
 
+// A page is one route in every language.
 function routeOf(path) {
   if (path.startsWith('/assets/')) return '/assets/'
-  return PAGES.includes(path) ? path : 'other'
+  const parts = path.split('/')
+  const page = LANGUAGES.includes(parts[1]) ? '/' + parts.slice(2).join('/') : path
+  return PAGES.includes(page) ? page : 'other'
 }
 
 // The log of a request asks for this value, so it runs once, after the response has been sent.

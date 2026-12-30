@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppLogo from './AppLogo.vue'
+import LanguageSwitch from './LanguageSwitch.vue'
 
 defineProps<{ heading: string; intro: string }>()
 </script>
@@ -17,5 +18,6 @@ defineProps<{ heading: string; intro: string }>()
         </p>
       </div>
     </div>
+    <div class="mt-4 flex flex-wrap justify-center"><LanguageSwitch /></div>
   </main>
 </template>

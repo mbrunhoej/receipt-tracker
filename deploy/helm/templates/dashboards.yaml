@@ -1,0 +1,32 @@
+{{- if .Values.metrics.dashboards.enabled }}
+{{- /*
+One ConfigMap for each file in dashboards/, which the sidecar of Grafana finds by its label. The files
+are not templates: their {{label}} is for Grafana. The release is a variable in the dashboards, so
+several releases can share them, under the same file names and uids.
+*/}}
+{{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
+{{- $file := base $path }}
+{{- if or $.Values.rustfs.enabled (ne $file "receipt-tracker-rustfs.json") }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $.Release.Name }}-dashboard-{{ $file | trimPrefix "receipt-tracker-" | trimSuffix ".json" }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ $.Release.Name }}-dashboards
+    {{- range $key, $value := $.Values.metrics.dashboards.labels }}
+    {{ $key }}: {{ $value | toString | quote }}
+    {{- end }}
+  {{- with $.Values.metrics.dashboards.annotations }}
+  annotations:
+    {{- range $key, $value := . }}
+    {{ $key }}: {{ $value | toString | quote }}
+    {{- end }}
+  {{- end }}
+data:
+  {{ $file }}: |-
+    {{- $.Files.Get $path | trim | nindent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}
