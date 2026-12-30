@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -40,6 +41,8 @@ REDIRECT = "route.httpsRedirect."
 TO_HTTPS = [REDIRECT + "enabled=true", REDIRECT + "parentRefs[0].name=lan",
             REDIRECT + "parentRefs[0].namespace=envoy-gateway-system"]
 OWN_KEYS = ["rustfs.secret.generate=false", "rustfs.secret.existingSecret="]
+SHARED = ["postgresql.auth.existingSecretName=my-pg", LOGIN[0]]
+SHARED_KEY = "postgresql.auth.existingSecretPasswordKey="
 
 
 def values_key(service):
@@ -140,6 +143,18 @@ RENDERS = {
     "redirect to itself": ("rt", TO_HTTPS + HTTPS + [REDIRECT + "parentRefs[0].sectionName=https"]),
     "redirect without route": ("rt", TO_HTTPS + HTTPS + [REDIRECT + "parentRefs[0].sectionName=http",
                                                  "route.enabled=false"]),
+    "shared": ("rt", SHARED),
+    "shared key": ("rt", SHARED + [SHARED_KEY + "pw"]),
+    "shared numeric username": ("rt", SHARED[:1] + ["postgresql.auth.username=12345"]),
+    "shared and password": ("rt", SHARED + [LOGIN[1] + "x"]),
+    "shared and password, external database": ("rt", SHARED + [LOGIN[1] + "x", NO_POSTGRES]),
+    "shared without key": ("rt", SHARED + [SHARED_KEY]),
+    "shared without key, external database": ("rt", SHARED + [SHARED_KEY, NO_POSTGRES]),
+    "no key": ("rt", [SHARED_KEY]),
+    "shared external database": ("rt", SHARED + [NO_POSTGRES]),
+} | {
+    f"shared, {service} secret": ("rt", SHARED + [
+        values_key(service) + ".database.credentials.existingSecretName=my-db"]) for service in SERVICES
 } | {
     f"dependencies {kind}": ("rt", [f"valkey.service.type={kind}", f"rustfs.service.type={kind}"])
     for kind in ("LoadBalancer", "NodePort")
@@ -368,7 +383,7 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), Cluster)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
-def helm_in(state, values):
+def helm_in(state, values, chart=CHART, args=()):
     """Renders against the pretended cluster, never against a real one."""
     with tempfile.NamedTemporaryFile("w", suffix=".yaml") as file:
         yaml.safe_dump({
@@ -377,8 +392,8 @@ def helm_in(state, values):
             "contexts": [{"name": "test", "context": {"cluster": "test", "user": "test"}}]}, file)
         file.flush()
         # Helm 4 validates against the cluster's OpenAPI schema here, which the pretended cluster does not have.
-        return helm("--kubeconfig", file.name, "template", "rt", CHART, "-n", "shop", "--dry-run=server",
-                    "--disable-openapi-validation", values=[METRICS + "enabled=false", *values])
+        return helm("--kubeconfig", file.name, "template", "rt", chart, "-n", "shop", "--dry-run=server",
+                    "--disable-openapi-validation", *args, values=[METRICS + "enabled=false", *values])
 
 
 CLUSTERS = {
@@ -388,23 +403,44 @@ CLUSTERS = {
     "volume and password": ("volume", [LOGIN[1] + "chosen"]),
     "volume not used": ("volume", ["postgresql.persistence.enabled=false"]),
     "first install": ("empty", []),
+    "shared, volume": ("volume", SHARED),
+    "shared, upgrade": ("old", SHARED),
 }
 RESULTS |= {name: pool.submit(helm_in, state, values) for name, (state, values) in CLUSTERS.items()}
 
 
-def notes(*values):
+def readme_example():
+    """The values that the README gives for rendering without access to the cluster."""
+    with open(os.path.join(CHART, "../../README.md")) as file:
+        blocks = re.findall(r"^( *)```yaml\n(.*?)^\1```", file.read(), re.M | re.S)
+    [example] = [text for _, text in blocks if "existingSecretPasswordKey" in text]
+    return yaml.safe_load(textwrap.dedent(example))
+
+
+def helm_with(values):
+    """Renders like the README's Argo CD example: a values file, and no cluster."""
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml") as file:
+        yaml.safe_dump(values, file)
+        file.flush()
+        return helm("template", "receipt-tracker", CHART, "-n", "shop", "-f", file.name,
+                    values=["route.extraHosts={receipt-tracker.eu}"])
+
+
+def notes(*values, state=None):
     """The text shown after installing. helm template leaves it out, so this renders it as a manifest."""
     with tempfile.TemporaryDirectory() as folder:
         chart = os.path.join(folder, "chart")
         shutil.copytree(CHART, chart)
         os.rename(os.path.join(chart, "templates/NOTES.txt"), os.path.join(chart, "notes"))
         with open(os.path.join(chart, "templates/notes.yaml"), "w") as file:
-            file.write('text: {{ tpl (.Files.Get "notes") . | quote }}')
-        result = helm("template", "rt", chart, "--show-only", "templates/notes.yaml", values=values)
+            file.write('{apiVersion: v1, kind: ConfigMap, metadata: {name: notes}, '
+                       'data: {text: {{ tpl (.Files.Get "notes") . | quote }}}}')
+        only = ("--show-only", "templates/notes.yaml")
+        result = helm_in(state, values, chart, only) if state else helm("template", "rt", chart, *only, values=values)
     if result.returncode:
         raise AssertionError(result.stderr)
     [found] = [doc for doc in yaml.safe_load_all(result.stdout) if doc]
-    return found["text"]
+    return found["data"]["text"]
 
 
 def containers(doc):
@@ -1586,6 +1622,108 @@ class ChartTest(unittest.TestCase):
             self.assertNotIn("WARNING", text)
         self.assertEqual(default.count("WARNING"), 1)
         self.assertIn("password of Postgres", old)
+
+    def database_logins(self, docs):
+        """The username and the source of the password of each container that has them in env."""
+        found = {}
+        for container in (c for d in docs if d["kind"] in ("Deployment", "StatefulSet") for c in containers(d)):
+            env = {e["name"]: e for e in container.get("env") or []}
+            self.assertEqual(len(env), len(container.get("env") or []), f"variables set twice in {container['name']}")
+            for user, password in (("POSTGRES_USER", "POSTGRES_PASSWORD"), ("DATA_SOURCE_USER", "DATA_SOURCE_PASS"),
+                                   ("DATABASE_USERNAME", "DATABASE_PASSWORD")):
+                if user in env or password in env:
+                    found[container["name"]] = (env.get(user, {}).get("value"), env.get(password, {}).get("valueFrom"))
+        return found
+
+    def assert_shared_login(self, docs, names, secret="my-pg", key="password", user="app"):
+        """Exactly these containers have the login. A reference with "optional" is not equal either."""
+        self.assertEqual(self.database_logins(docs),
+                         dict.fromkeys(names, (user, {"secretKeyRef": {"name": secret, "key": key}})))
+
+    def test_tc101_one_secret_for_every_database_login(self):  # TC101
+        everyone = ("postgresql", "metrics", *SERVICES)
+        for name, expected in (("shared", {}), ("shared key", {"key": "pw"}),
+                               ("shared numeric username", {"user": "12345"})):
+            with self.subTest(name):
+                self.assert_shared_login(self.docs(name), everyone, **expected)
+
+    def test_tc102_shared_secret_replaces_the_generated_ones(self):  # TC102
+        docs, before = self.docs("shared"), ids(self.docs("default"))
+        removed = {"rt-postgresql", *(f"{service}-postgresql" for service in SERVICES)}
+        gone = [("Secret", "shop", name) for name in removed]
+        self.assertLessEqual(set(gone), set(before))
+        self.assertEqual(ids(docs), [i for i in before if i not in gone])
+        used = set()
+        for container in (c for d in docs if d["kind"] in ("Deployment", "StatefulSet") for c in containers(d)):
+            used |= set(env_from(container, "secretRef"))
+            used |= {e["valueFrom"]["secretKeyRef"]["name"] for e in container.get("env") or []
+                     if "secretKeyRef" in e.get("valueFrom", {})}
+        self.assertIn("my-pg", used)
+        self.assertEqual(used & removed, set())
+
+    def test_tc103_own_secret_of_a_service_wins(self):  # TC103
+        for changed in SERVICES:
+            with self.subTest(changed):
+                docs = self.docs(f"shared, {changed} secret")
+                # env would override envFrom, so the changed service must have no login there.
+                self.assert_shared_login(docs, ("postgresql", "metrics", *(s for s in SERVICES if s != changed)))
+                for service in SERVICES:
+                    self.assertEqual(env_from(self.container(docs, f"rt-{service}", service), "secretRef"),
+                                     ["my-db"] if service == changed else [], service)
+
+    def test_tc104_contradicting_login_is_refused(self):  # TC104
+        for end in ("", ", external database"):
+            with self.subTest(end):
+                self.assert_fails("shared and password" + end, "postgresql.auth.password")
+                self.assert_fails("shared and password" + end, "existingSecretName")
+                self.assert_fails("shared without key" + end, "postgresql.auth.existingSecretPasswordKey")
+        self.docs("no key")
+
+    def test_tc105_shared_secret_for_an_external_database(self):  # TC105
+        docs = self.docs("shared external database")
+        self.assertEqual(with_image(docs, "/postgres:"), [])
+        self.assertEqual([i for i in ids(docs) if i[0] in ("StatefulSet", "Service", "Secret")
+                          and "postgresql" in i[2]], [])
+        self.assert_shared_login(docs, SERVICES)
+
+    def test_tc106_shared_secret_in_a_cluster_with_data(self):  # TC106
+        for name in ("shared, volume", "shared, upgrade"):
+            with self.subTest(name):
+                docs = self.docs(name)
+                self.assert_shared_login(docs, ("postgresql", *SERVICES))
+                self.assertEqual([d["metadata"]["name"] for d in docs if d["kind"] == "Secret"
+                                  and {"POSTGRES_PASSWORD", "DATABASE_PASSWORD"} & set(decoded(d))], [])
+        # Without the shared Secret, the old release does get the warning.
+        old, shared, no_cluster = pool.map(lambda a: notes(*a[0], state=a[1]),
+                                           (([], "old"), (SHARED, "old"), (SHARED, None)))
+        self.assertIn("password of Postgres", old)
+        for text in (shared, no_cluster):
+            self.assertIn("trusted_proxies", text)
+            self.assertNotIn("password of Postgres", text)
+
+    def test_tc107_readme_example_renders_the_same_each_time(self):  # TC107
+        values = readme_example()
+        first, second = pool.map(helm_with, (values, values))
+        self.assertEqual((first.returncode, second.returncode), (0, 0), first.stderr + second.stderr)
+        self.assertEqual(first.stdout, second.stdout)
+        docs = [doc for doc in yaml.safe_load_all(first.stdout) if doc]
+        self.assertEqual(self.names(docs, "Secret"), [])
+        self.assertIn("receipt-tracker.eu", self.named(docs, "HTTPRoute", "receipt-tracker")["spec"]["hostnames"])
+        auth, service_key = values["postgresql"]["auth"], values["service_key"]
+        signing, storage = values["authorization_server"]["hashingKey"], values["rustfs"]["secret"]["existingSecret"]
+        self.assert_shared_login(docs, ("postgresql", "metrics", *SERVICES), auth["existingSecretName"],
+                                 auth["existingSecretPasswordKey"], "postgres")
+        self.assertEqual(self.service_key_refs(docs), dict.fromkeys(
+            ("authorization-server", "user-manager"),
+            {"name": service_key["existingSecretName"], "key": service_key["existingSecretKey"]}))
+        server = self.container(docs, "receipt-tracker-authorization-server", "authorization-server")
+        self.assertEqual([e["valueFrom"] for e in server["env"] if e["name"] == "HASHING_KEY"],
+                         [{"secretKeyRef": {"name": signing["existingSecretName"], "key": signing["secretKey"]}}])
+        rustfs = self.container(docs, "receipt-tracker-rustfs", "rustfs")
+        self.assertEqual(env_from(rustfs, "secretRef"), [storage])
+        for name in ("file-vault", "create-bucket"):
+            self.assert_storage_env(self.container(docs, "receipt-tracker-file-vault", name), storage,
+                                    "RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY")
 
 
 if __name__ == "__main__":

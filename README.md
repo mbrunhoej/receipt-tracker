@@ -320,7 +320,30 @@ They need the metrics above, so they stay empty without the ServiceMonitors, unl
 
   Valkey comes from its [official chart](https://github.com/valkey-io/valkey-helm). PostgreSQL has no official chart, so this chart runs the official `postgres` image itself; its volume stays after `helm uninstall`, and so does the Secret `<release>-postgresql` with its password. That is random unless you set `postgresql.auth.password`. A release that was installed with the old default, `postgres`, keeps it: change it with `ALTER USER`, set the value to the same, and restart the services.
 
-  Where the chart is rendered without access to the cluster, as Argo CD does, the generated passwords and keys would change each time. Supply them yourself there: `postgresql.auth.password`, `service_key.existingSecretName`, `rustfs.secret` and `authorization_server.hashingKey`.
+  Where the chart is rendered without access to the cluster, as Argo CD does, the generated passwords and keys would change each time. Supply them yourself there, from Secrets that you create or that a tool such as External Secrets makes:
+
+  ```yaml
+  postgresql:
+    auth:
+      existingSecretName: receipt-tracker-secrets
+      existingSecretPasswordKey: postgres-password
+  service_key:
+    existingSecretName: receipt-tracker-secrets
+    existingSecretKey: service-key # at least 32 characters
+  authorization_server:
+    hashingKey:
+      generate: false
+      existingSecretName: receipt-tracker-secrets
+      secretKey: hashing-key # long and random, at least 32 characters
+  rustfs:
+    secret:
+      generate: false
+      existingSecret: receipt-tracker-storage # with the keys RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY
+  ```
+
+  RustFS has a Secret of its own here because it gets everything in the one it is given.
+
+  Postgres reads its password only when it creates its data. To change it later, change it in Postgres with `ALTER USER` and in the Secret, and restart the pods. The same goes for an installation that already has data and switches to a Secret of your own: put the password that Postgres has now in it, or change the one in Postgres to match.
 
   Chart 0.2.0 and older cannot be upgraded in place, because their PostgreSQL ran differently: dump the databases, delete the StatefulSet `<release>-postgresql`, upgrade, and restore.
 

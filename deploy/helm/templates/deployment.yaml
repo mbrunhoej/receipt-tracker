@@ -121,14 +121,17 @@ spec:
         envFrom:
         - configMapRef:
             name: {{ .Release.Name }}-file-vault
-        {{- if eq .Values.file_vault.database.credentials.existingSecretName "" }}
-        - secretRef:
-            name: file-vault-postgresql
-        {{- else }}
+        {{- if .Values.file_vault.database.credentials.existingSecretName }}
         - secretRef:
             name: {{ .Values.file_vault.database.credentials.existingSecretName }}
+        {{- else if not .Values.postgresql.auth.existingSecretName }}
+        - secretRef:
+            name: file-vault-postgresql
         {{- end }}
         env:
+        {{- if and .Values.postgresql.auth.existingSecretName (not .Values.file_vault.database.credentials.existingSecretName) }}
+        {{- include "receipt-tracker.postgresql.loginEnv" (list . "DATABASE_USERNAME" "DATABASE_PASSWORD") | nindent 8 }}
+        {{- end }}
         {{- include "receipt-tracker.objectStorage.credentialsEnv" . | nindent 8 }}
 ---
 apiVersion: apps/v1
@@ -167,14 +170,17 @@ spec:
         envFrom:
         - configMapRef:
             name: {{ .Release.Name }}-user-manager
-        {{- if eq .Values.user_manager.database.credentials.existingSecretName "" }}
-        - secretRef:
-            name: user-manager-postgresql
-        {{- else }}
+        {{- if .Values.user_manager.database.credentials.existingSecretName }}
         - secretRef:
             name: {{ .Values.user_manager.database.credentials.existingSecretName }}
+        {{- else if not .Values.postgresql.auth.existingSecretName }}
+        - secretRef:
+            name: user-manager-postgresql
         {{- end }}
         env:
+        {{- if and .Values.postgresql.auth.existingSecretName (not .Values.user_manager.database.credentials.existingSecretName) }}
+        {{- include "receipt-tracker.postgresql.loginEnv" (list . "DATABASE_USERNAME" "DATABASE_PASSWORD") | nindent 8 }}
+        {{- end }}
         {{- include "receipt-tracker.loginEnv" . | nindent 8 }}
 ---
 apiVersion: apps/v1
@@ -213,12 +219,16 @@ spec:
         envFrom:
         - configMapRef:
             name: {{ .Release.Name }}-receipt-manager
-        {{- if eq .Values.receipt_manager.database.credentials.existingSecretName "" }}
-        - secretRef:
-            name: receipt-manager-postgresql
-        {{- else }}
+        {{- if .Values.receipt_manager.database.credentials.existingSecretName }}
         - secretRef:
             name: {{ .Values.receipt_manager.database.credentials.existingSecretName }}
+        {{- else if not .Values.postgresql.auth.existingSecretName }}
+        - secretRef:
+            name: receipt-manager-postgresql
+        {{- end }}
+        {{- if and .Values.postgresql.auth.existingSecretName (not .Values.receipt_manager.database.credentials.existingSecretName) }}
+        env:
+        {{- include "receipt-tracker.postgresql.loginEnv" (list . "DATABASE_USERNAME" "DATABASE_PASSWORD") | nindent 8 }}
         {{- end }}
 ---
 apiVersion: apps/v1
@@ -260,14 +270,17 @@ spec:
         envFrom:
         - configMapRef:
             name: {{ .Release.Name }}-config-store
-        {{- if eq .Values.config_store.database.credentials.existingSecretName "" }}
-        - secretRef:
-            name: config-store-postgresql
-        {{- else }}
+        {{- if .Values.config_store.database.credentials.existingSecretName }}
         - secretRef:
             name: {{ .Values.config_store.database.credentials.existingSecretName }}
+        {{- else if not .Values.postgresql.auth.existingSecretName }}
+        - secretRef:
+            name: config-store-postgresql
         {{- end }}
         env:
+        {{- if and .Values.postgresql.auth.existingSecretName (not .Values.config_store.database.credentials.existingSecretName) }}
+        {{- include "receipt-tracker.postgresql.loginEnv" (list . "DATABASE_USERNAME" "DATABASE_PASSWORD") | nindent 8 }}
+        {{- end }}
         - name: CONFIG_FILE_PATH
           value: /config.yaml
         volumeMounts:

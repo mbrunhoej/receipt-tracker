@@ -308,6 +308,11 @@ postgresql:
     # if enabled is false, or if the chart is rendered without access to the cluster, as Argo CD does:
     # it would change each time.
     password: ""
+    # Or name a Secret of your own with the password, for example one that External Secrets makes. Then
+    # password must be empty, and Postgres and every service without a Secret in its own settings use it.
+    # Restart them after changing its content, and change the password in Postgres too.
+    existingSecretName: ""
+    existingSecretPasswordKey: password
 
   persistence:
     enabled: true
