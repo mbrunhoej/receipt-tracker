@@ -23,6 +23,18 @@ refuses it: int64 alone would turn a mistake into 0, and a token lifetime of 0 m
 {{- end }}
 
 {{/*
+The Service of the Valkey subchart. The name comes from the subchart's own template, so it stays right
+when it is overridden.
+*/}}
+{{- define "receipt-tracker.cache.address" -}}
+{{- $name := printf "%s-valkey" .Release.Name -}}
+{{- if .Values.valkey.enabled -}}
+{{- $name = include "valkey.fullname" .Subcharts.valkey -}}
+{{- end -}}
+{{ $name }}.{{ .Release.Namespace }}.svc.cluster.local
+{{- end }}
+
+{{/*
 Object storage: the RustFS subchart if it is enabled, otherwise the external S3 service in
 file_vault.object_storage. Names and ports come from the subchart's own templates and values, so they
 stay right when those are overridden.

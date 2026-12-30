@@ -14,6 +14,9 @@ GENERATED = "receipt-tracker-rustfs-credentials"
 EXT = ["rustfs.enabled=false", STORAGE + "address=s3.example.com:9443"]
 KEYS = [CREDENTIALS + "access_key=AKtest", CREDENTIALS + "secret_key=SKtest"]
 EXT_OK = EXT + KEYS
+SERVICES = ("file-vault", "user-manager", "receipt-manager", "config-store")
+NO_POSTGRES = "postgresql.enabled=false"
+LOGIN = ["postgresql.auth.username=app", "postgresql.auth.password="]
 OWN_KEYS = ["rustfs.secret.generate=false", "rustfs.secret.existingSecret="]
 
 # name: (release, values)
@@ -43,9 +46,21 @@ RENDERS = {
     "no credentials": ("rt", EXT),
     "only access key": ("rt", EXT + KEYS[:1]),
     "only secret key": ("rt", EXT + KEYS[1:]),
-    "external database": ("rt", ["postgresql.enabled=false",
+    "external database": ("rt", [NO_POSTGRES,
                                  "file_vault.database.address=db.example.com"]),
-}
+    "external database login": ("rt", [NO_POSTGRES, LOGIN[0], LOGIN[1] + "secret"]),
+    "login": ("rt", [LOGIN[0], LOGIN[1] + "p@ss:/?#%"]),
+    "numeric password": ("rt", ["postgresql.auth.password=12345"]),
+    "empty password": ("rt", ["postgresql.auth.password="]),
+    "volume": ("rt", ["postgresql.persistence.size=3Gi", "postgresql.persistence.storageClass=fast"]),
+    "no volume": ("rt", ["postgresql.persistence.enabled=false"]),
+    "my-valkey": ("my-valkey", []),
+    "cache renamed": ("rt", ["valkey.fullnameOverride=cache"]),
+    "cache port": ("rt", ["valkey.service.port=6380"]),
+    "no valkey": ("rt", ["valkey.enabled=false"]),
+    "traefik": ("rt", ["ingress.className=traefik"]),
+} | {f"{service} secret": ("rt", [service.replace("-", "_") + ".database.credentials.existingSecretName=my-db"])
+     for service in SERVICES}
 
 
 def helm(*args, values=()):
@@ -66,6 +81,20 @@ def containers(doc):
     spec = doc["spec"]
     pod = spec if doc["kind"] == "Pod" else spec.get("template", {}).get("spec", {})
     return (pod.get("initContainers") or []) + (pod.get("containers") or [])
+
+
+def with_image(docs, text):
+    """The workloads and bare pods with an image that contains the text."""
+    return [d for d in docs if d["kind"] in ("Pod", "Deployment", "StatefulSet", "DaemonSet", "Job")
+            and any(text in c["image"] for c in containers(d))]
+
+
+def selected(docs, service):
+    """The names of the workloads and bare pods whose pod labels the Service selects."""
+    selector = service["spec"]["selector"].items()
+    return [d["metadata"]["name"] for d in docs if d["kind"] == "Pod" or "template" in d.get("spec", {})
+            if selector <= ((d if d["kind"] == "Pod" else d["spec"]["template"])["metadata"].get("labels")
+                            or {}).items()]
 
 
 def decoded(secret):
@@ -120,6 +149,16 @@ class ChartTest(unittest.TestCase):
         result = RESULTS[name].result()
         self.assertNotEqual(result.returncode, 0, f"render '{name}' succeeded")
         self.assertIn(path, result.stderr)
+
+    def postgres(self, docs):
+        """The StatefulSet of Postgres and its container."""
+        found = with_image(docs, "/postgres:")
+        self.assertEqual([(d["kind"], d["spec"]["replicas"]) for d in found], [("StatefulSet", 1)])
+        return found[0], next(c for c in containers(found[0]) if "/postgres:" in c["image"])
+
+    def login(self, docs, secret, prefix="DATABASE", user="USERNAME"):
+        values = decoded(self.named(docs, "Secret", secret))
+        return values[f"{prefix}_{user}"], values[f"{prefix}_PASSWORD"]
 
     def test_tc01_defaults_are_valid(self):
         docs = self.docs("default")
@@ -255,36 +294,35 @@ class ChartTest(unittest.TestCase):
         self.assertIn("authorization-server", env_from(server, "secretRef"))
 
     def test_tc16_database_and_cache_addresses(self):
-        services = ("file-vault", "user-manager", "receipt-manager", "config-store")
-
         def addresses(docs, release):
             return {s: self.named(docs, "ConfigMap", f"{release}-{s}")["data"]["DATABASE_ADDRESS"]
-                    for s in services}
+                    for s in SERVICES}
 
         for name in ("default", "receipt-tracker"):
             with self.subTest(name):
                 docs, release = self.docs(name), RENDERS[name][0]
                 self.assertEqual(addresses(docs, release),
-                                 dict.fromkeys(services, f"{release}-postgresql.shop.svc.cluster.local"))
+                                 dict.fromkeys(SERVICES, f"{release}-postgresql.shop.svc.cluster.local"))
                 self.named(docs, "Service", f"{release}-postgresql")
                 cache = self.named(docs, "ConfigMap", f"{release}-authorization-server")["data"]["CACHE_ADDRESS"]
-                self.assertEqual(cache, f"{release}-valkey-primary.shop.svc.cluster.local")
-                self.named(docs, "Service", f"{release}-valkey-primary")
+                self.assertEqual(cache, f"{release}-valkey.shop.svc.cluster.local")
+                self.named(docs, "Service", f"{release}-valkey")
         docs = self.docs("external database")
         self.assertEqual(addresses(docs, "rt"),
-                         dict.fromkeys(services, "rt-postgresql.shop.svc.cluster.local")
+                         dict.fromkeys(SERVICES, "rt-postgresql.shop.svc.cluster.local")
                          | {"file-vault": "db.example.com"})
 
     def test_tc17_images_that_still_exist(self):
         images = [c["image"] for d in self.docs("default")
                   if d["kind"] in ("Pod", "Deployment", "StatefulSet", "DaemonSet", "Job")
                   for c in containers(d)]
-        for name in ("postgresql", "valkey"):
+        for name, official in (("postgres", r"docker\.io/library/postgres:17($|[.-])"),
+                               ("valkey", r"docker\.io/valkey/valkey:")):
             found = [i for i in images if f"/{name}:" in i]
             self.assertTrue(found, name)
             for image in found:
-                self.assertTrue(image.startswith(f"docker.io/bitnamilegacy/{name}:"), image)
-        self.assertEqual([i for i in images if i.startswith(("docker.io/bitnami/", "bitnami/"))], [])
+                self.assertRegex(image, "^" + official)
+        self.assertEqual([i for i in images if "bitnami" in i.lower()], [])
 
     def test_tc18_chart_metadata(self):
         with open(os.path.join(CHART, "Chart.yaml")) as file:
@@ -293,6 +331,148 @@ class ChartTest(unittest.TestCase):
         self.assertEqual([(d["version"], d["repository"], d["condition"]) for d in rustfs],
                          [("1.1.0", "https://charts.rustfs.com", "rustfs.enabled")])
         self.assertGreater(tuple(map(int, chart["version"].split("."))), (0, 1, 61))
+
+    def test_tc19_no_bitnami(self):
+        paths = [os.path.join(CHART, name) for name in ("Chart.yaml", "values.yaml")]
+        paths += [os.path.join(folder, name) for folder, _, names in os.walk(os.path.join(CHART, "templates"))
+                  for name in names]
+        texts = {"render": RESULTS["default"].result().stdout}
+        for path in paths:
+            with open(path) as file:
+                texts[path] = file.read()
+        self.docs("default")
+        self.assertEqual([name for name, text in texts.items() if "bitnami" in text.lower()], [])
+        chart, values = (yaml.safe_load(texts[path]) for path in paths[:2])
+        self.assertNotIn("allowInsecureImages", (values.get("global") or {}).get("security") or {})
+        self.assertEqual(sorted(d["name"] for d in chart["dependencies"]), ["rustfs", "valkey"])
+        valkey = next(d for d in chart["dependencies"] if d["name"] == "valkey")
+        self.assertEqual((valkey["version"], valkey["repository"], valkey["condition"]),
+                         ("1.1.1", "https://valkey.io/valkey-helm", "valkey.enabled"))
+
+    def test_tc20_valkey_is_one_pod_without_volume_or_password(self):
+        docs = self.docs("default")
+        # valkey.conf is written by the init script in one of these.
+        config = yaml.safe_dump([d["data"] for d in docs if d["kind"] == "ConfigMap"
+                                 and "valkey" in d["metadata"]["name"]], width=10**6)
+        self.assertIn("valkey.conf", config)
+        self.assertNotRegex(config, r"(?i)aclfile|requirepass|masterauth|primaryauth")
+        found = with_image(docs, "/valkey:")
+        self.assertEqual([(d["kind"], d["metadata"]["name"], d["spec"].get("replicas")) for d in found],
+                         [("Deployment", "rt-valkey", 1)])
+        self.assertEqual([n for n in self.names(docs, "PersistentVolumeClaim") if "valkey" in n], [])
+        pod = found[0]["spec"]["template"]["spec"]
+        mounts = {m["mountPath"]: m["name"] for m in self.container(docs, "rt-valkey", "valkey")["volumeMounts"]}
+        self.assertIn("emptyDir", {v["name"]: v for v in pod["volumes"]}[mounts["/data"]])
+
+    def test_tc21_cache_address_follows_valkey(self):
+        for name, service, port in (("my-valkey", "my-valkey", "6379"), ("cache renamed", "cache", "6379"),
+                                    ("cache port", "rt-valkey", "6380")):
+            with self.subTest(name):
+                docs = self.docs(name)
+                config = self.named(docs, "ConfigMap", f"{RENDERS[name][0]}-authorization-server")["data"]
+                self.assertEqual((config["CACHE_ADDRESS"], config["CACHE_PORT"]),
+                                 (f"{service}.shop.svc.cluster.local", port))
+                found = self.named(docs, "Service", service)
+                self.assertIn(int(port), [p["port"] for p in found["spec"]["ports"]])
+                workload = with_image(docs, "/valkey:")[0]
+                self.assertIn(workload["metadata"]["name"], selected(docs, found))
+
+    def test_tc22_postgres_server_and_service(self):
+        docs = self.docs("default")
+        server, container = self.postgres(docs)
+        service = self.named(docs, "Service", "rt-postgresql")
+        self.assertEqual(selected(docs, service), [server["metadata"]["name"]])
+        port = next(p for p in service["spec"]["ports"] if p["port"] == 5432)
+        target = port.get("targetPort", port["port"])
+        ports = {p.get("name"): p["containerPort"] for p in container["ports"]}
+        self.assertEqual(ports.get(target, target), 5432)
+        self.assertIn(5432, ports.values())
+        self.named(docs, "Service", server["spec"]["serviceName"])
+
+    def test_tc23_postgres_data_is_on_the_volume(self):
+        data = "/var/lib/postgresql/data"
+        for name, claim in (("default", ("10Gi", None)), ("volume", ("3Gi", "fast")), ("no volume", None)):
+            with self.subTest(name):
+                server, container = self.postgres(self.docs(name))
+                env = {e["name"]: e.get("value") for e in container.get("env", [])}
+                pgdata = env.get("PGDATA", data) + "/"
+                mounts = [m for m in container["volumeMounts"]
+                          if pgdata.startswith(m["mountPath"].rstrip("/") + "/")]
+                self.assertEqual(len(mounts), 1, "volumes that hold PGDATA")
+                # The image declares a volume of its own at this path, which would hide one mounted above it.
+                self.assertTrue((mounts[0]["mountPath"] + "/").startswith(data + "/"), mounts[0]["mountPath"])
+                claims = {c["metadata"]["name"]: c["spec"]
+                          for c in server["spec"].get("volumeClaimTemplates") or []}
+                if claim is None:
+                    self.assertEqual(claims, {})
+                    volumes = {v["name"]: v for v in server["spec"]["template"]["spec"]["volumes"]}
+                    self.assertIn("emptyDir", volumes[mounts[0]["name"]])
+                    continue
+                self.assertEqual(list(claims), [mounts[0]["name"]])
+                spec = claims[mounts[0]["name"]]
+                self.assertEqual(spec["resources"]["requests"]["storage"], claim[0])
+                self.assertEqual("storageClassName" in spec, claim[1] is not None)
+                self.assertEqual(spec.get("storageClassName"), claim[1])
+
+    def test_tc24_services_and_server_share_credentials(self):
+        for name, expected in (("login", ("app", "p@ss:/?#%")), ("numeric password", ("postgres", "12345")),
+                               ("default", ("postgres", "postgres"))):
+            with self.subTest(name):
+                docs = self.docs(name)
+                [secret] = env_from(self.postgres(docs)[1], "secretRef")
+                self.assertEqual(self.login(docs, secret, "POSTGRES", "USER"), expected)
+                for service in SERVICES:
+                    self.assertEqual(self.login(docs, f"{service}-postgresql"), expected, service)
+        self.assert_fails("empty password", "postgresql.auth")
+
+    def test_tc25_existing_database_secret(self):
+        for changed in SERVICES:
+            with self.subTest(changed):
+                docs = self.docs(f"{changed} secret")
+                secrets = self.names(docs, "Secret")
+                self.assertNotIn("my-db", secrets)
+                for service in SERVICES:
+                    own = f"{service}-postgresql"
+                    self.assertEqual(env_from(self.container(docs, f"rt-{service}", service), "secretRef"),
+                                     ["my-db" if service == changed else own])
+                    self.assertEqual(own in secrets, service != changed, own)
+                [secret] = env_from(self.postgres(docs)[1], "secretRef")
+                self.assertIn(secret, secrets)
+
+    def test_tc26_external_database(self):
+        docs = self.docs("external database login")
+        self.assertEqual(with_image(docs, "/postgres:"), [])
+        for kind in ("StatefulSet", "Service", "Secret"):
+            self.assertNotIn("rt-postgresql", self.names(docs, kind), kind)
+        for service in SERVICES:
+            self.assertEqual(self.login(docs, f"{service}-postgresql"), ("app", "secret"), service)
+
+    def test_tc27_ingress_class(self):
+        default, traefik = self.docs("default"), self.docs("traefik")
+        for name in ("rt-docs", "rt-file-vault"):
+            with self.subTest(name):
+                before, after = (self.named(docs, "Ingress", name)["spec"] for docs in (default, traefik))
+                self.assertNotIn("ingressClassName", before)
+                self.assertEqual(after["ingressClassName"], "traefik")
+                self.assertTrue(before["rules"])
+                self.assertEqual(before["rules"], after["rules"])
+
+    def test_tc28_without_valkey(self):
+        docs = self.docs("no valkey")
+        self.assertEqual(with_image(docs, "/valkey:"), [])
+        config = self.named(docs, "ConfigMap", "rt-authorization-server")["data"]
+        self.assertEqual(config["CACHE_ADDRESS"], "rt-valkey.shop.svc.cluster.local")
+
+    def test_tc29_cache_change_restarts_authorization_server(self):
+        def checksum(name):
+            pod = self.named(self.docs(name), "Deployment", "rt-authorization-server")["spec"]["template"]
+            return (pod["metadata"].get("annotations") or {}).get("checksum/cache")
+
+        default = checksum("default")
+        self.assertTrue(default)
+        for name in ("again", "traefik"):
+            self.assertEqual(checksum(name), default, name)
+        self.assertEqual(len({default, checksum("cache renamed"), checksum("cache port")}), 3)
 
 
 if __name__ == "__main__":

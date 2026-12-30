@@ -14,6 +14,9 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: {{ .Release.Name }}-authorization-server
+      annotations:
+        # Environment variables are read only at startup, so a new cache address must restart the pods.
+        checksum/cache: {{ printf "%s:%v" (include "receipt-tracker.cache.address" .) .Values.valkey.service.port | sha256sum }}
     spec:
       containers:
       - name: authorization-server

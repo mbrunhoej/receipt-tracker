@@ -7,8 +7,8 @@ data:
   APPLICATION_NAME: authorization-server
   ROOT_PATH: {{ tpl .Values.authorization_server.root_path . | quote }}
   PORT: "8080"
-  CACHE_ADDRESS: {{ .Release.Name }}-valkey-primary.{{ .Release.Namespace }}.svc.cluster.local
-  CACHE_PORT: {{ tpl (quote .Values.valkey.primary.service.ports.valkey) . }}
+  CACHE_ADDRESS: {{ include "receipt-tracker.cache.address" . | quote }}
+  CACHE_PORT: {{ .Values.valkey.service.port | quote }}
   GATEWAY_URL: http://{{ .Release.Name }}-gateway.{{ .Release.Namespace }}.svc.cluster.local:80
 ---
 apiVersion: v1

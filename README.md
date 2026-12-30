@@ -241,12 +241,18 @@ The gateway forwards requests of the form `/{service}/…` to the host/port list
 
 ## Deployment
 - **Docker**: Each service includes a `dockerfile`. The Go images need `src/common`, so build them from the repository root with `docker build -f src/services/<service>/dockerfile src`. The Makefile orchestrates local containers for gateway, landing page, and nginx.
-- **Helm Chart (`deploy/helm`)**: Bakes in deployments, services, config maps, secrets, and supporting charts (PostgreSQL, Valkey, RustFS). Basic usage:
+- **Helm Chart (`deploy/helm`)**: Bakes in deployments, services, config maps, secrets, PostgreSQL, and supporting charts (Valkey, RustFS). Basic usage:
   ```bash
   helm dependency update deploy/helm
   helm install receipt-tracker deploy/helm --namespace receipt-tracker --create-namespace
   ```
   This also deploys RustFS from its [official chart](https://github.com/rustfs/rustfs/tree/main/helm), with random keys and the bucket created. Its volume and keys stay after `helm uninstall`.
+
+  Valkey comes from its [official chart](https://github.com/valkey-io/valkey-helm). PostgreSQL has no official chart, so this chart runs the official `postgres` image itself; its volume stays after `helm uninstall`. Set `postgresql.auth.password` before the first install.
+
+  Chart 0.2.0 and older cannot be upgraded in place, because their PostgreSQL ran differently: dump the databases, delete the StatefulSet `<release>-postgresql`, upgrade, and restore.
+
+  The ingresses use the cluster's default ingress class. They need [ingress-nginx](https://github.com/kubernetes/ingress-nginx), so if that is not the default, set `ingress.className`.
 
   To use an external S3 service instead, create the bucket and a Secret with the credentials, and install with these values:
   ```bash

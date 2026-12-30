@@ -163,7 +163,9 @@ authorization_server:
 
 ingress:
   enabled: true
-  className: nginx
+  # Empty means the default ingress class of the cluster. The routes use annotations of ingress-nginx,
+  # so the class must belong to that controller.
+  className: ""
   host: receipt-tracker.lan
   tls:
     enabled: false
@@ -197,49 +199,38 @@ landingPage:
     port: 80
     nodePort:
 
-global:
-  security:
-    # The Bitnami charts refuse images from any other repository, bitnamilegacy included, without this.
-    allowInsecureImages: true
-
-# Bitnami moved the images of these chart versions from bitnami to bitnamilegacy, where they get no
-# more updates.
+# Postgres, from the official Docker image. Set enabled to false to use a server of your own, and give
+# its address in the database settings of each service.
 postgresql:
   enabled: true
 
   image:
-    repository: bitnamilegacy/postgresql
+    registry: docker.io
+    name: library/postgres
+    # A new major version cannot read the data of an older one: dump and restore the databases.
+    # Version 18 also keeps its data elsewhere, and the Alpine images use another user id.
+    tag: "17.12"
+    pullPolicy: IfNotPresent
 
+  # The services sign in with these too, unless their own settings name a Secret. Postgres reads them
+  # only when it creates its data, so changing them later does not change the server.
   auth:
     username: postgres
     password: postgres
 
-  primary:
-    persistence:
-      enabled: true
-      size: 10Gi
+  persistence:
+    enabled: true
+    # Empty means the default storage class of the cluster.
+    storageClass: ""
+    size: 10Gi
 
+# The official Valkey chart: https://github.com/valkey-io/valkey-helm. All its values can be set here.
+# By default it runs one pod without a password, and a restart signs everyone out.
 valkey:
   enabled: true
 
-  image:
-    repository: bitnamilegacy/valkey
-
-  architecture: standalone
-
-  auth:
-    enabled: false
-
-  primary:
-    kind: Deployment
-    persistence:
-      enabled: false
-    service:
-      enabled: true
-      type: ClusterIP
-      ports:
-        valkey: 6379
-        sentinel: 26379
+  service:
+    port: 6379
 
 # The official RustFS chart: https://github.com/rustfs/rustfs/tree/main/helm. All its values can be
 # set here. Set enabled to false to use an external S3 service (file_vault.object_storage).
