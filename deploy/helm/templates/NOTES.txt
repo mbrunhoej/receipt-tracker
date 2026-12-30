@@ -1,7 +1,10 @@
 Receipt Tracker is installed as {{ .Release.Name }}.
 {{- if .Values.route.enabled }}
 
-Address: https://{{ .Values.route.host }}, if the Gateway has an HTTPS listener for it.
+Address, if the Gateway has an HTTPS listener for it:
+{{- range prepend (.Values.route.extraHosts | default list) .Values.route.host }}
+  https://{{ . }}
+{{- end }}
 {{- end }}
 
 Before you open it to the internet, check these values:

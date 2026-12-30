@@ -197,6 +197,9 @@ trusted_proxies: 1
 route:
   enabled: true
   host: receipt-tracker.lan
+  # More host names that serve the app, such as receipts.example.com. The certificate on the Gateway must
+  # cover them too.
+  extraHosts: []
   # The Gateway to attach to. It must allow routes from the namespace of this release.
   # Without sectionName the route attaches to every listener that allows it, also one for plain HTTP,
   # where passwords and tokens travel unencrypted. Before opening the app to the internet, add

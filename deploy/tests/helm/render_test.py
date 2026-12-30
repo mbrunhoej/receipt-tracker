@@ -92,6 +92,7 @@ RENDERS = {
     "service ports": ("rt", CHANGED_PORTS),
     "monitored ports": ("rt", CHANGED_PORTS + MONITORED),
     "route host": ("rt", ["route.host=r.example.com"]),
+    "extra hosts": ("rt", ["route.extraHosts={a.example.com,b.example.com}"]),
     "no route": ("rt", ["route.enabled=false"]),
     "no route or gateway": ("rt", ["route.enabled=false", "route.parentRefs=null"]),
     "gateway null": ("rt", ["route.parentRefs=null"]),
@@ -131,6 +132,8 @@ RENDERS = {
     "file timeout": ("rt", ["route.fileVaultTimeout=10m"]),
     "no file timeout": ("rt", ["route.fileVaultTimeout="]),
     "redirect": ("rt", TO_HTTPS + HTTPS + [REDIRECT + "parentRefs[0].sectionName=http", "route.host=r.example.com"]),
+    "redirect extra hosts": ("rt", TO_HTTPS + HTTPS + [REDIRECT + "parentRefs[0].sectionName=http",
+                                                      "route.extraHosts={a.example.com}"]),
     "redirect without gateway": ("rt", HTTPS + TO_HTTPS[:1]),
     "redirect without listener": ("rt", TO_HTTPS + HTTPS),
     "redirect but app on all listeners": ("rt", TO_HTTPS + [REDIRECT + "parentRefs[0].sectionName=http"]),
@@ -875,6 +878,10 @@ class ChartTest(unittest.TestCase):
                 for backend in self.backends(docs, release):
                     self.assertTrue(backend["name"].startswith(f"{release}-"), backend["name"])
 
+    def test_tc33_extra_hosts_follow_the_host(self):
+        route = self.named(self.docs("extra hosts"), "HTTPRoute", "rt")
+        self.assertEqual(route["spec"]["hostnames"], ["receipt-tracker.lan", "a.example.com", "b.example.com"])
+
     def test_tc34_without_route(self):
         def ids(name):
             return sorted((d["kind"], d["metadata"]["name"]) for d in self.docs(name))
@@ -1548,11 +1555,22 @@ class ChartTest(unittest.TestCase):
             with self.subTest(name):
                 self.assert_fails(name, path)
 
+    def test_tc100_redirect_covers_extra_hosts(self):  # TC100
+        docs = self.docs("redirect extra hosts")
+        for name in ("rt", "rt-https-redirect"):
+            with self.subTest(name):
+                self.assertEqual(self.named(docs, "HTTPRoute", name)["spec"]["hostnames"],
+                                 ["receipt-tracker.lan", "a.example.com"])
+
     def test_tc80_notes(self):  # TC80
         default, safe, old, no_route = pool.map(lambda values: notes(*values), (
-            [], HTTPS + ["trusted_proxies=2", "max_accounts=0"], [LOGIN[1] + "postgres"], ["route.enabled=false"]))
+            [], HTTPS + ["trusted_proxies=2", "max_accounts=0", "route.extraHosts={a.example.com}"],
+            [LOGIN[1] + "postgres"], ["route.enabled=false"]))
         self.assertRegex(default, r"trusted_proxies: 1\n(.*\n)*.*max_accounts: 20\n")
         self.assertRegex(safe, r"trusted_proxies: 2\n(.*\n)*.*max_accounts: 0\n")
+        self.assertEqual(re.findall(r"https://(\S+)", default), ["receipt-tracker.lan"])
+        self.assertEqual(re.findall(r"https://(\S+)", safe), ["receipt-tracker.lan", "a.example.com"])
+        self.assertNotIn("https://", no_route)
         self.assertIn('"lan" in route.parentRefs has no sectionName', default)
         for text in (safe, no_route):
             self.assertNotIn("WARNING", text)

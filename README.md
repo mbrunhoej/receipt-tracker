@@ -324,7 +324,7 @@ They need the metrics above, so they stay empty without the ServiceMonitors, unl
 
   Chart 0.2.0 and older cannot be upgraded in place, because their PostgreSQL ran differently: dump the databases, delete the StatefulSet `<release>-postgresql`, upgrade, and restore.
 
-  The app is exposed with an HTTPRoute, so the cluster needs the [Gateway API](https://gateway-api.sigs.k8s.io/) and a Gateway. Set `route.parentRefs` to that Gateway and `route.host` to the host name. TLS is set up on the Gateway. The time limit on uploads and downloads (`route.fileVaultTimeout`) needs Gateway API v1.2 or newer; set it to `""` with an older one.
+  The app is exposed with an HTTPRoute, so the cluster needs the [Gateway API](https://gateway-api.sigs.k8s.io/) and a Gateway. Set `route.parentRefs` to that Gateway and `route.host` to the host name; `route.extraHosts` takes a list of further ones. TLS is set up on the Gateway. The time limit on uploads and downloads (`route.fileVaultTimeout`) needs Gateway API v1.2 or newer; set it to `""` with an older one.
 
   Before opening the app to the internet, name the Gateway's HTTPS listener, or passwords can travel over plain HTTP. The names of the listeners are up to your Gateway. Count the proxies too: `trusted_proxies` is 1 for the Gateway alone, and one more for each proxy before it, such as Cloudflare. The Gateway's Service needs `externalTrafficPolicy: Local` to see the real addresses.
   ```yaml
