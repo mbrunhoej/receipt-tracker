@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'deploy/helm/**'
+      - 'deploy/tests/helm/**'
     branches:
       - main
 jobs:
