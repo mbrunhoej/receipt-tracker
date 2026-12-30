@@ -17,6 +17,8 @@ EXT_OK = EXT + KEYS
 SERVICES = ("file-vault", "user-manager", "receipt-manager", "config-store")
 NO_POSTGRES = "postgresql.enabled=false"
 LOGIN = ["postgresql.auth.username=app", "postgresql.auth.password="]
+ROUTED = ("authorization-server", *SERVICES)
+PORTS = {service: 8001 + i for i, service in enumerate((*ROUTED, "landing-page"))}
 OWN_KEYS = ["rustfs.secret.generate=false", "rustfs.secret.existingSecret="]
 
 # name: (release, values)
@@ -58,7 +60,14 @@ RENDERS = {
     "cache renamed": ("rt", ["valkey.fullnameOverride=cache"]),
     "cache port": ("rt", ["valkey.service.port=6380"]),
     "no valkey": ("rt", ["valkey.enabled=false"]),
-    "traefik": ("rt", ["ingress.className=traefik"]),
+    "other gateway": ("rt", ["route.parentRefs[0].name=other", "route.parentRefs[0].namespace=infra"]),
+    "service ports": ("rt", [f"{'landingPage' if service == 'landing-page' else service.replace('-', '_')}"
+                             f".service.port={port}" for service, port in PORTS.items()]),
+    "route host": ("rt", ["route.host=r.example.com"]),
+    "no route": ("rt", ["route.enabled=false"]),
+    "no route or gateway": ("rt", ["route.enabled=false", "route.parentRefs=null"]),
+    "gateway null": ("rt", ["route.parentRefs=null"]),
+    "gateway empty": ("rt", ["route.parentRefs={}"]),
 } | {f"{service} secret": ("rt", [service.replace("-", "_") + ".database.credentials.existingSecretName=my-db"])
      for service in SERVICES}
 
@@ -160,6 +169,18 @@ class ChartTest(unittest.TestCase):
         values = decoded(self.named(docs, "Secret", secret))
         return values[f"{prefix}_{user}"], values[f"{prefix}_PASSWORD"]
 
+    def backends(self, docs, release="rt"):
+        """The backendRefs of all rules of the HTTPRoute."""
+        return [backend for rule in self.named(docs, "HTTPRoute", release)["spec"]["rules"]
+                for backend in rule["backendRefs"]]
+
+    def api_rules(self, docs):
+        """The rules of the HTTPRoute that match a path under /api, and the other rules."""
+        rules = self.named(docs, "HTTPRoute", "rt")["spec"]["rules"]
+        api = [rule for rule in rules
+               if any(m.get("path", {}).get("value", "/").startswith("/api") for m in rule.get("matches") or [])]
+        return api, [rule for rule in rules if rule not in api]
+
     def test_tc01_defaults_are_valid(self):
         docs = self.docs("default")
         lint = LINTS["default"].result()
@@ -182,8 +203,10 @@ class ChartTest(unittest.TestCase):
         self.assertNotIn("storageClassName", claim["spec"])
         config = self.named(docs, "ConfigMap", "rt-rustfs-config")["data"]
         self.assertEqual(config["RUSTFS_CONSOLE_ENABLE"], "false")
-        self.assertEqual(sorted(self.names(docs, "Ingress")), ["rt-docs", "rt-file-vault"])
-        self.assertNotIn("rustfs.com", yaml.safe_dump([d for d in docs if d["kind"] == "Ingress"]))
+        self.assertEqual(self.names(docs, "Ingress"), [])
+        self.assertEqual(self.names(docs, "HTTPRoute"), ["rt"])
+        self.assertNotIn("rustfs.com", yaml.safe_dump([d for d in docs if d["kind"] == "HTTPRoute"]))
+        self.assertEqual([b["name"] for b in self.backends(docs) if "rustfs" in b["name"]], [])
 
     def test_tc03_address_is_the_rustfs_service(self):
         for name, service in (("default", "rt-rustfs-svc"), ("receipt-tracker", "receipt-tracker-rustfs-svc"),
@@ -447,15 +470,14 @@ class ChartTest(unittest.TestCase):
         for service in SERVICES:
             self.assertEqual(self.login(docs, f"{service}-postgresql"), ("app", "secret"), service)
 
-    def test_tc27_ingress_class(self):
-        default, traefik = self.docs("default"), self.docs("traefik")
-        for name in ("rt-docs", "rt-file-vault"):
-            with self.subTest(name):
-                before, after = (self.named(docs, "Ingress", name)["spec"] for docs in (default, traefik))
-                self.assertNotIn("ingressClassName", before)
-                self.assertEqual(after["ingressClassName"], "traefik")
-                self.assertTrue(before["rules"])
-                self.assertEqual(before["rules"], after["rules"])
+    def test_tc27_route_parent_refs(self):
+        before, after = (self.named(self.docs(name), "HTTPRoute", "rt")["spec"]
+                         for name in ("default", "other gateway"))
+        self.assertEqual(before["parentRefs"], [{"name": "lan", "namespace": "envoy-gateway-system"}])
+        self.assertEqual(after["parentRefs"], [{"name": "other", "namespace": "infra"}])
+        self.assertTrue(before["rules"])
+        for key in ("hostnames", "rules"):
+            self.assertEqual(before[key], after[key], key)
 
     def test_tc28_without_valkey(self):
         docs = self.docs("no valkey")
@@ -470,9 +492,67 @@ class ChartTest(unittest.TestCase):
 
         default = checksum("default")
         self.assertTrue(default)
-        for name in ("again", "traefik"):
+        for name in ("again", "other gateway"):
             self.assertEqual(checksum(name), default, name)
         self.assertEqual(len({default, checksum("cache renamed"), checksum("cache port")}), 3)
+
+    def test_tc30_api_paths_go_to_their_service(self):
+        api, _ = self.api_rules(self.docs("default"))
+        found = [(rule["matches"], [b["name"] for b in rule["backendRefs"]], rule.get("filters")) for rule in api]
+        rewrite = {"type": "URLRewrite",
+                   "urlRewrite": {"path": {"type": "ReplacePrefixMatch", "replacePrefixMatch": "/"}}}
+        expected = [([{"path": {"type": "PathPrefix", "value": f"/api/{service}"}}], [f"rt-{service}"], [rewrite])
+                    for service in ROUTED]
+        self.assertEqual(sorted(found, key=str), sorted(expected, key=str))
+
+    def test_tc31_other_paths_go_to_the_landing_page(self):
+        _, others = self.api_rules(self.docs("default"))
+        self.assertEqual(len(others), 1)
+        self.assertIn(others[0].get("matches") or [], ([], [{"path": {"type": "PathPrefix", "value": "/"}}]))
+        self.assertEqual([b["name"] for b in others[0]["backendRefs"]], ["rt-landing-page"])
+        self.assertFalse(others[0].get("filters"))
+
+    def test_tc32_backends_are_rendered_services(self):
+        for name in ("default", "service ports"):
+            with self.subTest(name):
+                docs = self.docs(name)
+                backends = self.backends(docs)
+                self.assertTrue(backends)
+                for backend in backends:
+                    ports = [p["port"] for p in self.named(docs, "Service", backend["name"])["spec"]["ports"]]
+                    self.assertIn(backend["port"], ports, backend["name"])
+        # Also shows that the values above reached the chart.
+        self.assertEqual({b["name"]: b["port"] for b in self.backends(self.docs("service ports"))},
+                         {f"rt-{service}": port for service, port in PORTS.items()})
+
+    def test_tc33_route_host_and_names(self):
+        for name, host in (("default", "receipt-tracker.lan"), ("route host", "r.example.com"),
+                           ("receipt-tracker", "receipt-tracker.lan")):
+            with self.subTest(name):
+                docs, release = self.docs(name), RENDERS[name][0]
+                self.assertEqual(self.names(docs, "HTTPRoute"), [release])
+                route = self.named(docs, "HTTPRoute", release)
+                self.assertEqual(route["spec"]["hostnames"], [host])
+                self.assertEqual((route["apiVersion"], route["metadata"]["namespace"]),
+                                 ("gateway.networking.k8s.io/v1", "shop"))
+                for backend in self.backends(docs, release):
+                    self.assertTrue(backend["name"].startswith(f"{release}-"), backend["name"])
+
+    def test_tc34_without_route(self):
+        def ids(name):
+            return sorted((d["kind"], d["metadata"]["name"]) for d in self.docs(name))
+
+        expected = [i for i in ids("default") if i[0] != "HTTPRoute"]
+        self.assertTrue(expected)
+        for name in ("no route", "no route or gateway"):
+            with self.subTest(name):
+                self.assertEqual(ids(name), expected)
+                self.assertNotIn("Ingress", [kind for kind, _ in ids(name)])
+
+    def test_tc35_missing_gateway_is_refused(self):
+        for name in ("gateway null", "gateway empty"):
+            with self.subTest(name):
+                self.assert_fails(name, "route.parentRefs")
 
 
 if __name__ == "__main__":

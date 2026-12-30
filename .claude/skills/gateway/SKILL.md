@@ -19,7 +19,7 @@ description: What the gateway service does and why. Use when working in src/serv
 - A missing, invalid or empty services file stops it at startup.
 - `src/api.go` has the forwarding, `src/configuration.go` the environment variables and services file.
 - It replaced a Python version, which broke binary uploads, decoded `%2F` in paths and dropped the headers of JSON responses.
-- Browser traffic does not pass through here. nginx locally, and the ingress in Kubernetes, route straight to each service.
+- Browser traffic does not pass through here. nginx locally, and the HTTPRoute in Kubernetes, route straight to each service.
 
 ## Rules
 

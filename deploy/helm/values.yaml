@@ -161,15 +161,14 @@ authorization_server:
     port: 80
     nodePort: 
 
-ingress:
+# An HTTPRoute of the Gateway API. TLS is set up on the Gateway, not here.
+route:
   enabled: true
-  # Empty means the default ingress class of the cluster. The routes use annotations of ingress-nginx,
-  # so the class must belong to that controller.
-  className: ""
   host: receipt-tracker.lan
-  tls:
-    enabled: false
-    secretName: ""
+  # The Gateway to attach to. It must allow routes from the namespace of this release.
+  parentRefs:
+    - name: lan
+      namespace: envoy-gateway-system
 
 gateway:
   replicas: 1

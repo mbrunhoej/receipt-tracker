@@ -78,9 +78,5 @@ Security:
 - `GET /user/{username}` is unauthenticated, returns the password hash, and is reachable through nginx.
 - file-vault holds each upload in memory (up to 50 MiB) without limiting how many run at once, and users have no storage quota. Anyone can register, so fix this before opening the app to the internet.
 
-Functional:
-- CI builds images only on `main`, but the default branch is `initial`. The workflows also reference `Dockerfile` while the files are named `dockerfile`.
-
 Helm chart:
 - The published images date from July 2025, before the services were rewritten in Go, and config-store has none, so the chart's default images do not work until CI publishes new ones.
-- No workflow builds the landing-page image.

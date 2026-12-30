@@ -166,7 +166,7 @@ Reads `ROOT_PATH` (`"/api/user-manager"`), `VERSION`, `PORT` (`8004`), `DATABASE
 Reads `ROOT_PATH` (`"/api/config-store"`), `VERSION`, `PORT` (`8005`), `DATABASE_NAME` (`"config_store"`), the other `DATABASE_*` variables with the same defaults as File Vault, `GATEWAY_URL` (`"http://host.docker.internal:8000"`), which is used to validate tokens, and `CONFIG_FILE_PATH` (`"../../../config.yaml"`). An invalid port or configuration file, or a `GATEWAY_URL` without `http://` or `https://`, stops the service at startup.
 
 ### Frontend
-The landing page reads no environment variables. It calls the services on relative `/api/...` paths, so it needs nginx or the ingress in front of it.
+The landing page reads no environment variables. It calls the services on relative `/api/...` paths, so it needs nginx or the HTTPRoute in front of it.
 
 ## API Surface
 
@@ -252,7 +252,9 @@ The gateway forwards requests of the form `/{service}/…` to the host/port list
 
   Chart 0.2.0 and older cannot be upgraded in place, because their PostgreSQL ran differently: dump the databases, delete the StatefulSet `<release>-postgresql`, upgrade, and restore.
 
-  The ingresses use the cluster's default ingress class. They need [ingress-nginx](https://github.com/kubernetes/ingress-nginx), so if that is not the default, set `ingress.className`.
+  The app is exposed with an HTTPRoute, so the cluster needs the [Gateway API](https://gateway-api.sigs.k8s.io/) and a Gateway. Set `route.parentRefs` to that Gateway and `route.host` to the host name. TLS is set up on the Gateway.
+
+  Chart 0.3.0 and older used ingress-nginx. The `ingress` values are gone and are ignored if still set.
 
   To use an external S3 service instead, create the bucket and a Secret with the credentials, and install with these values:
   ```bash

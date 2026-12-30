@@ -1,0 +1,95 @@
+{{- if .Values.route.enabled }}
+{{- $message := "route.parentRefs must name the Gateway that serves the app" }}
+{{- if not .Values.route.parentRefs }}
+{{- fail $message }}
+{{- end }}
+{{- range .Values.route.parentRefs }}
+{{- /* --set route.parentRefs={} gives a list with one empty string. */}}
+{{- if not (and (kindIs "map" .) (get . "name")) }}
+{{- fail $message }}
+{{- end }}
+{{- end }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  parentRefs:
+    {{- toYaml .Values.route.parentRefs | nindent 4 }}
+  hostnames:
+    - {{ .Values.route.host }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/authorization-server
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: {{ .Release.Name }}-authorization-server
+          port: {{ .Values.authorization_server.service.port }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/user-manager
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: {{ .Release.Name }}-user-manager
+          port: {{ .Values.user_manager.service.port }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/receipt-manager
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: {{ .Release.Name }}-receipt-manager
+          port: {{ .Values.receipt_manager.service.port }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/config-store
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: {{ .Release.Name }}-config-store
+          port: {{ .Values.config_store.service.port }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/file-vault
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: {{ .Release.Name }}-file-vault
+          port: {{ .Values.file_vault.service.port }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ .Release.Name }}-landing-page
+          port: {{ .Values.landingPage.service.port }}
+{{- end }}
