@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 // The introspection rules behind UP2, UP3 and UP16. The services test them through their routes.
@@ -120,4 +123,51 @@ func trimmed(response *httptest.ResponseRecorder) string {
 		return body[:len(body)-1]
 	}
 	return body
+}
+
+// checked returns token_checks_total by result.
+func checked(t *testing.T) map[string]float64 {
+	t.Helper()
+	families, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]float64{}
+	for _, family := range families {
+		if family.GetName() == "token_checks_total" {
+			for _, series := range family.GetMetric() {
+				counts[series.GetLabel()[0].GetValue()] = series.GetCounter().GetValue()
+			}
+		}
+	}
+	return counts
+}
+
+// Metrics TC13. Not parallel, because the metrics belong to the whole process.
+func TestTokenChecksAreCounted(t *testing.T) {
+	for _, test := range []struct {
+		result, authorization string
+		err                   error
+	}{
+		{"valid", "Bearer tok-1", nil},
+		{"missing", "", nil},
+		{"missing", "Basic abc", nil},
+		{"rejected", "Bearer tok-1", ErrUnauthenticated},
+		{"error", "Bearer tok-1", errors.New("the gateway is down")},
+	} {
+		before := checked(t)
+		if len(before) != 4 {
+			t.Fatalf("results = %v, want all four from the start", before)
+		}
+		request := httptest.NewRequest(http.MethodGet, "/", nil)
+		request.Header.Set("Authorization", test.authorization)
+		Require(&fakeValidator{userID: "7", err: test.err},
+			func(w http.ResponseWriter, status int, _ string) { w.WriteHeader(status) },
+			func(http.ResponseWriter, *http.Request, string) {}).
+			ServeHTTP(httptest.NewRecorder(), request)
+		before[test.result]++
+		if after := checked(t); !maps.Equal(after, before) {
+			t.Errorf("%s, %v: results = %v, want %v", test.authorization, test.err, after, before)
+		}
+	}
 }

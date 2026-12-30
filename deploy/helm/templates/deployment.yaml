@@ -24,6 +24,8 @@ spec:
         imagePullPolicy: {{ .Values.authorization_server.image.pullPolicy }}
         ports:
         - containerPort: {{ .Values.authorization_server.service.port }}
+        - name: metrics
+          containerPort: 9090
         #readinessProbe:
         #  httpGet:
         #    path: /
@@ -101,6 +103,8 @@ spec:
         imagePullPolicy: {{ .Values.file_vault.image.pullPolicy }}
         ports:
         - containerPort: {{ .Values.file_vault.service.port }}
+        - name: metrics
+          containerPort: 9090
         #readinessProbe:
         #  httpGet:
         #    path: /
@@ -145,6 +149,8 @@ spec:
         imagePullPolicy: {{ .Values.user_manager.image.pullPolicy }}
         ports:
         - containerPort: {{ .Values.user_manager.service.port }}
+        - name: metrics
+          containerPort: 9090
         #readinessProbe:
         #  httpGet:
         #    path: /
@@ -187,6 +193,8 @@ spec:
         imagePullPolicy: {{ .Values.receipt_manager.image.pullPolicy }}
         ports:
         - containerPort: {{ .Values.receipt_manager.service.port }}
+        - name: metrics
+          containerPort: 9090
         #readinessProbe:
         #  httpGet:
         #    path: /
@@ -232,6 +240,8 @@ spec:
         imagePullPolicy: {{ .Values.config_store.image.pullPolicy }}
         ports:
         - containerPort: {{ .Values.config_store.service.port }}
+        - name: metrics
+          containerPort: 9090
         #readinessProbe:
         #  httpGet:
         #    path: /
@@ -292,6 +302,8 @@ spec:
         imagePullPolicy: {{ .Values.gateway.image.pullPolicy }}
         ports:
         - containerPort: {{ .Values.gateway.service.port }}
+        - name: metrics
+          containerPort: 9090
         #readinessProbe:
         #  httpGet:
         #    path: /
@@ -303,6 +315,8 @@ spec:
         env:
         - name: PORT
           value: "8080"
+        - name: METRICS_PORT
+          value: "9090"
         - name: SERVICES_FILE_PATH
           value: /services.yaml
         volumeMounts:
@@ -341,6 +355,8 @@ spec:
         imagePullPolicy: {{ .Values.landingPage.image.pullPolicy }}
         ports:
         - containerPort: {{ .Values.landingPage.service.port }}
+        - name: metrics
+          containerPort: 9090
         #readinessProbe:
         #  httpGet:
         #    path: /

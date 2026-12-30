@@ -19,6 +19,7 @@ description: What the file-vault service does and why. Use when working in src/s
 - Only pictures (JPEG, PNG, GIF, WebP, HEIC) and PDFs are accepted, `415` otherwise. `src/content_type.go` tells the type from the content, not the name. Files stored earlier may have other types. Downloads are always sent as `application/octet-stream` attachments.
 - `src/api.go` has the routes, `src/object_storage.go` the RustFS access, `src/db/` the Postgres access. The API uses both through interfaces, so tests need neither.
 - It replaced a Python version. The table definition, object names, response bodies, FastAPI-style `422` bodies and the `200` for deleting an unknown id are kept from it so that existing data and clients keep working. There is no `/docs` page.
+- `src/metrics.go` has the metrics. `files_inconsistencies_total` counts the failures between RustFS and Postgres described below. `Statistics` in `src/db/statistics.go` is only for the metrics and is the one query that covers all owners.
 
 ## Rules
 

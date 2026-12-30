@@ -15,6 +15,8 @@ type configuration struct {
 	rootPath string
 	version  string
 	port     int
+	// metricsPort serves the metrics, apart from the API so that they stay private.
+	metricsPort int
 	// services maps a service name to its host:port.
 	services map[string]string
 }
@@ -24,16 +26,21 @@ func loadConfiguration() (configuration, error) {
 	if err != nil {
 		return configuration{}, err
 	}
+	metricsPort, err := environment.Port("METRICS_PORT", 8100)
+	if err != nil {
+		return configuration{}, err
+	}
 	services, err := loadServices(
 		environment.String("SERVICES_FILE_PATH", "../../../deploy/local/gateway/services.yaml"))
 	if err != nil {
 		return configuration{}, err
 	}
 	return configuration{
-		rootPath: environment.String("ROOT_PATH", ""),
-		version:  environment.String("VERSION", "0.0.0"),
-		port:     port,
-		services: services,
+		rootPath:    environment.String("ROOT_PATH", ""),
+		version:     environment.String("VERSION", "0.0.0"),
+		port:        port,
+		metricsPort: metricsPort,
+		services:    services,
 	}, nil
 }
 

@@ -56,6 +56,7 @@ The backend services share one Go module, `common`, which each `go.mod` points t
 | `common/authentication` | Validates bearer tokens through the gateway. |
 | `common/environment` | Reads strings, ports and URLs from environment variables. |
 | `common/httpapi` | JSON responses, form parsing, and root path, timeout and CORS middleware. |
+| `common/metrics` | The metrics port, and metrics of requests in and out. |
 | `common/postgres` | `DATABASE_*` settings, database and table creation, connection pool. |
 | `common/service` | Logging, startup and graceful shutdown. |
 
@@ -63,6 +64,7 @@ The backend services share one Go module, `common`, which each `go.mod` points t
 - **Postgres**: Each business service owns a schema (`file_vault`, `user_manager`, `receipt_manager`, `config_store`). Tables are defined in each service's `src/db/tables.go` and created on startup.
 - **RustFS**: S3-compatible object storage for uploaded documents, accessed with the `minio-go` client (hence the `MINIO_*` variables). Bucket `receipt-tracker` is created automatically.
 - **Valkey (Redis API)**: Caches issued access tokens with expiry for introspection checks.
+- **Metrics**: Every component serves Prometheus metrics on a port of its own; see [Metrics](#metrics).
 - **Logging**: Services log to STDOUT; `make run-solution` pipes output to `logs/*.log`.
 
 ## Local Development
@@ -165,6 +167,9 @@ Reads `ROOT_PATH` (`"/api/user-manager"`), `VERSION`, `PORT` (`8004`), `DATABASE
 ### Config Store (`src/services/config-store/src/configuration.go`)
 Reads `ROOT_PATH` (`"/api/config-store"`), `VERSION`, `PORT` (`8005`), `DATABASE_NAME` (`"config_store"`), the other `DATABASE_*` variables with the same defaults as File Vault, `GATEWAY_URL` (`"http://host.docker.internal:8000"`), which is used to validate tokens, and `CONFIG_FILE_PATH` (`"../../../config.yaml"`). An invalid port or configuration file, or a `GATEWAY_URL` without `http://` or `https://`, stops the service at startup.
 
+### Metrics Port
+Every backend service also reads `METRICS_PORT`. The default is its own port plus 100: `8100` for the gateway to `8105` for config-store. A port that is invalid or in use stops the service at startup.
+
 ### Frontend
 The landing page reads no environment variables. It calls the services on relative `/api/...` paths, so it needs nginx or the HTTPRoute in front of it.
 
@@ -232,6 +237,41 @@ The gateway forwards requests of the form `/{service}/…` to the host/port list
   npm run dev
   ```
 - `npm run build` checks the types and builds the app.
+
+## Metrics
+Each component answers `GET /metrics` in the Prometheus text format, on a port that nginx, the gateway and the HTTPRoute do not route to. There is no authentication, so keep that port private. No metric holds a name, an id or another user's data.
+
+| Component | Local port | Own metrics |
+|-----------|------------|-------------|
+| `gateway` | 8100 | `gateway_*`: responses, errors, duration and requests in flight per upstream service, broken-off responses, rejected requests |
+| `authorization-server` | 8101 | `auth_*`: logins and token checks by result, failed login steps, password check duration, token lifetime. `cache_*`: Valkey operations, connections and stored keys |
+| `file-vault` | 8102 | `files_*`: uploads, downloads, deletions, sizes, uploads in progress, inconsistencies between storage and database, stored files and bytes by type, owners, largest owner. `object_storage_*`: duration and errors |
+| `receipt-manager` | 8103 | `receipts_*`: saved and rejected receipts, fields filled in, list size, file operations and inconsistencies, stored receipts, owners, attached files, receipts by state of each deadline |
+| `user-manager` | 8104 | `users_*`: registrations by result, broken username and password rules, lookups, hashing duration, accounts |
+| `config-store` | 8105 | `settings_*`: reads, saves, rejected fields, own values against defaults, value of each system setting, users with own settings |
+| `landing-page` | 8190 | `http_*` as below, `landing_page_*`: app loads and asset requests, `nginx_*`: connections and version |
+
+What several of them have:
+
+| Metrics | In |
+|---------|----|
+| `http_requests_total`, `http_request_duration_seconds`, `http_response_body_bytes_total` by route pattern | All |
+| `http_requests_in_flight`, `http_request_body_bytes_total`, `http_requests_aborted_total`, `go_*`, `process_*` | The Go services |
+| `http_client_*`: calls to other services | authorization-server, file-vault, receipt-manager, config-store |
+| `token_checks_total` | file-vault, receipt-manager, config-store |
+| `db_query_*` by query, `db_pool_*` | The services with a database |
+| `metrics_read_errors_total`: scrapes that could not read Postgres or Valkey | All Go services but the gateway |
+
+The gauges read from Postgres or Valkey describe all the data, so with several replicas use `max`, not `sum`.
+
+In Kubernetes, `metrics.serviceMonitor.enabled` creates a ServiceMonitor per component for the Prometheus Operator:
+```yaml
+metrics:
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack # whatever your Prometheus selects by
+```
 
 ## Testing
 - Each backend service has Go tests in `_test.go` files beside the code. They need no running containers.

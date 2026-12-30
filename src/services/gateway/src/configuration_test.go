@@ -24,7 +24,7 @@ var localServices = map[string]string{
 // SERVICES_FILE_PATH is set, because its default does not resolve from the test directory.
 func clearEnvironment(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"PORT", "ROOT_PATH", "VERSION"} {
+	for _, name := range []string{"PORT", "METRICS_PORT", "ROOT_PATH", "VERSION"} {
 		t.Setenv(name, "") // Registers the restore.
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
@@ -49,12 +49,13 @@ func TestLoadConfiguration(t *testing.T) {
 		environment map[string]string
 		want        configuration
 	}{
-		{"defaults", nil, configuration{version: "0.0.0", port: 8000, services: localServices}},
+		{"defaults", nil, configuration{version: "0.0.0", port: 8000, metricsPort: 8100, services: localServices}},
 		{
 			"all set",
-			map[string]string{"PORT": "9000", "ROOT_PATH": "/api/gateway", "VERSION": "1.2.3"},
+			map[string]string{"PORT": "9000", "METRICS_PORT": "9100", "ROOT_PATH": "/api/gateway", "VERSION": "1.2.3"},
 			configuration{
-				rootPath: "/api/gateway", version: "1.2.3", port: 9000, services: localServices,
+				rootPath: "/api/gateway", version: "1.2.3", port: 9000, metricsPort: 9100,
+				services: localServices,
 			},
 		},
 	}
@@ -77,14 +78,16 @@ func TestLoadConfiguration(t *testing.T) {
 
 // TC21
 func TestLoadConfigurationInvalidPort(t *testing.T) {
-	for _, value := range []string{"abc", "70000", ""} {
-		t.Run("PORT="+value, func(t *testing.T) {
-			clearEnvironment(t)
-			t.Setenv("PORT", value)
-			if _, err := loadConfiguration(); err == nil {
-				t.Errorf("PORT=%q was accepted", value)
-			}
-		})
+	for _, name := range []string{"PORT", "METRICS_PORT"} {
+		for _, value := range []string{"abc", "70000", ""} {
+			t.Run(name+"="+value, func(t *testing.T) {
+				clearEnvironment(t)
+				t.Setenv(name, value)
+				if _, err := loadConfiguration(); err == nil {
+					t.Errorf("%s=%q was accepted", name, value)
+				}
+			})
+		}
 	}
 }
 

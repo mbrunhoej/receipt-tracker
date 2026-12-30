@@ -7,6 +7,7 @@ data:
   APPLICATION_NAME: authorization-server
   ROOT_PATH: {{ tpl .Values.authorization_server.root_path . | quote }}
   PORT: "8080"
+  METRICS_PORT: "9090"
   CACHE_ADDRESS: {{ include "receipt-tracker.cache.address" . | quote }}
   CACHE_PORT: {{ .Values.valkey.service.port | quote }}
   GATEWAY_URL: http://{{ .Release.Name }}-gateway.{{ .Release.Namespace }}.svc.cluster.local:80
@@ -20,6 +21,7 @@ data:
   APPLICATION_NAME: file-vault
   ROOT_PATH: {{ tpl .Values.file_vault.root_path . | quote }}
   PORT: "8080"
+  METRICS_PORT: "9090"
   DATABASE_NAME: {{ tpl .Values.file_vault.database.name . | quote }}
   DATABASE_ADDRESS: {{ tpl .Values.file_vault.database.address . | quote }}
   DATABASE_PORT: {{ tpl (quote .Values.file_vault.database.port) . }}
@@ -37,6 +39,7 @@ data:
   APPLICATION_NAME: user-manager
   ROOT_PATH: {{ tpl .Values.user_manager.root_path . | quote }}
   PORT: "8080"
+  METRICS_PORT: "9090"
   DATABASE_NAME: {{ tpl .Values.user_manager.database.name . | quote }}
   DATABASE_ADDRESS: {{ tpl .Values.user_manager.database.address . | quote }}
   DATABASE_PORT: {{ tpl (quote .Values.user_manager.database.port) . }}
@@ -50,6 +53,7 @@ data:
   APPLICATION_NAME: receipt-manager
   ROOT_PATH: {{ tpl .Values.receipt_manager.root_path . | quote }}
   PORT: "8080"
+  METRICS_PORT: "9090"
   DATABASE_NAME: {{ tpl .Values.receipt_manager.database.name . | quote }}
   DATABASE_ADDRESS: {{ tpl .Values.receipt_manager.database.address . | quote }}
   DATABASE_PORT: {{ tpl (quote .Values.receipt_manager.database.port) . }}
@@ -64,6 +68,7 @@ data:
   APPLICATION_NAME: config-store
   ROOT_PATH: {{ tpl .Values.config_store.root_path . | quote }}
   PORT: "8080"
+  METRICS_PORT: "9090"
   DATABASE_NAME: {{ tpl .Values.config_store.database.name . | quote }}
   DATABASE_ADDRESS: {{ tpl .Values.config_store.database.address . | quote }}
   DATABASE_PORT: {{ tpl (quote .Values.config_store.database.port) . }}

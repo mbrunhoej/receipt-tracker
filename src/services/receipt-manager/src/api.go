@@ -11,6 +11,7 @@ import (
 
 	"common/authentication"
 	"common/httpapi"
+	"common/metrics"
 	"receipt-manager/src/db"
 )
 
@@ -88,7 +89,7 @@ func newAPI(
 	mux.HandleFunc("/receipt/{id}/files/{file_id}", httpapi.MethodNotAllowed("DELETE, PATCH"))
 	mux.HandleFunc("/receipt", httpapi.MethodNotAllowed("POST"))
 	mux.HandleFunc("/", httpapi.NotFound)
-	handler := httpapi.StripRootPath(config.rootPath, mux)
+	handler := httpapi.StripRootPath(config.rootPath, metrics.Instrument(mux))
 	return httpapi.CORS(corsPolicy, httpapi.WithTimeout(requestTimeout, handler))
 }
 
@@ -143,6 +144,7 @@ func (a *api) listReceipts(w http.ResponseWriter, r *http.Request, userID string
 		internalError(w, "Listing receipts failed", err)
 		return
 	}
+	listSize.Observe(float64(len(receipts)))
 	// Not nil, because that would be written as null instead of [].
 	responses := make([]receiptResponse, 0, len(receipts))
 	for _, receipt := range receipts {
@@ -185,6 +187,7 @@ func (a *api) createReceipt(w http.ResponseWriter, r *http.Request, userID strin
 		internalError(w, "Inserting a receipt failed", err)
 		return
 	}
+	countSaved("create", receipt)
 	slog.Info("Receipt created", "id", id, "owner_id", userID)
 	httpapi.WriteJSON(w, http.StatusOK, struct {
 		Success bool  `json:"success"`
@@ -196,6 +199,7 @@ func (a *api) createReceipt(w http.ResponseWriter, r *http.Request, userID strin
 func (a *api) updateReceipt(w http.ResponseWriter, r *http.Request, userID string) {
 	id, ok := pathID(r, "id")
 	if !ok {
+		receiptsRejected.WithLabelValues("not_found").Inc()
 		writeError(w, http.StatusNotFound, "Receipt not found.")
 		return
 	}
@@ -205,6 +209,7 @@ func (a *api) updateReceipt(w http.ResponseWriter, r *http.Request, userID strin
 	}
 	err := a.store.UpdateReceipt(r.Context(), id, receipt)
 	if errors.Is(err, db.ErrReceiptNotFound) {
+		receiptsRejected.WithLabelValues("not_found").Inc()
 		writeError(w, http.StatusNotFound, "Receipt not found.")
 		return
 	}
@@ -212,6 +217,7 @@ func (a *api) updateReceipt(w http.ResponseWriter, r *http.Request, userID strin
 		internalError(w, "Updating a receipt failed", err)
 		return
 	}
+	countSaved("update", receipt)
 	slog.Info("Receipt updated", "id", id, "owner_id", userID)
 	httpapi.WriteJSON(w, http.StatusOK, map[string]bool{"success": true})
 }
@@ -220,16 +226,19 @@ func (a *api) updateReceipt(w http.ResponseWriter, r *http.Request, userID strin
 // response and returns false.
 func readReceipt(w http.ResponseWriter, r *http.Request, userID string) (db.NewReceipt, bool) {
 	if problem := httpapi.ParseForm(w, r, maxBodyBytes); problem != nil {
+		receiptsRejected.WithLabelValues("unreadable").Inc()
 		writeError(w, problem.Status, problem.Message)
 		return db.NewReceipt{}, false
 	}
 	// PostForm leaves out the query string.
 	if httpapi.LastValue(r.PostForm, "name") == "" {
+		receiptsRejected.WithLabelValues("missing_name").Inc()
 		httpapi.WriteInvalid(w, httpapi.MissingField("body", "name"))
 		return db.NewReceipt{}, false
 	}
 	receipt, err := parseReceipt(r.PostForm)
 	if err != nil {
+		receiptsRejected.WithLabelValues("invalid_value").Inc()
 		writeError(w, http.StatusBadRequest, err.Error())
 		return db.NewReceipt{}, false
 	}
@@ -275,6 +284,7 @@ func (a *api) attachFile(w http.ResponseWriter, r *http.Request, userID string) 
 		internalError(w, "Attaching a file failed", err)
 		return
 	}
+	fileOperations.WithLabelValues("attach").Inc()
 	slog.Info("File attached", "receipt_id", receiptID, "file_id", file.ID, "owner_id", userID)
 	httpapi.WriteJSON(w, http.StatusOK, map[string]bool{"success": true})
 }
@@ -324,9 +334,11 @@ func (a *api) renameFile(w http.ResponseWriter, r *http.Request, userID string) 
 		return
 	}
 	if err := a.store.RenameFile(r.Context(), userID, fileID, name); err != nil {
+		fileInconsistencies.WithLabelValues("rename").Inc()
 		internalError(w, "Renaming an attached file failed", err)
 		return
 	}
+	fileOperations.WithLabelValues("rename").Inc()
 	slog.Info("File renamed", "receipt_id", receiptID, "file_id", fileID, "owner_id", userID)
 	httpapi.WriteJSON(w, http.StatusOK, map[string]bool{"success": true})
 }
@@ -361,9 +373,17 @@ func (a *api) removeFile(w http.ResponseWriter, r *http.Request, userID string) 
 		}
 	}
 	if err := a.store.DetachFile(r.Context(), userID, receiptID, fileID); err != nil {
+		if !shared {
+			fileInconsistencies.WithLabelValues("delete").Inc()
+		}
 		internalError(w, "Detaching a file failed", err)
 		return
 	}
+	operation := "delete"
+	if shared {
+		operation = "detach"
+	}
+	fileOperations.WithLabelValues(operation).Inc()
 	slog.Info("File removed", "receipt_id", receiptID, "file_id", fileID, "owner_id", userID,
 		"deleted", !shared)
 	httpapi.WriteJSON(w, http.StatusOK, map[string]bool{"success": true})

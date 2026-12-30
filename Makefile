@@ -127,6 +127,7 @@ run-landing-page:
 		echo "Starting landing-page container..."; \
 		docker run --name receipt-tracker-landing-page \
 			-p 8180:8080 \
+			-p 127.0.0.1:8190:9090 \
 			receipt-tracker-landing-page; \
 	fi
 

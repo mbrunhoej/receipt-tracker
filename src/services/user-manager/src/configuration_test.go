@@ -11,7 +11,7 @@ import (
 func clearEnvironment(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{
-		"PORT", "ROOT_PATH", "VERSION", "DATABASE_NAME", "DATABASE_ADDRESS", "DATABASE_PORT",
+		"PORT", "METRICS_PORT", "ROOT_PATH", "VERSION", "DATABASE_NAME", "DATABASE_ADDRESS", "DATABASE_PORT",
 		"DATABASE_USERNAME", "DATABASE_PASSWORD",
 	} {
 		t.Setenv(name, "") // Registers the restore.
@@ -23,9 +23,10 @@ func clearEnvironment(t *testing.T) {
 
 func TestLoadConfiguration(t *testing.T) {
 	defaults := configuration{
-		rootPath: "/api/user-manager",
-		version:  "0.0.0",
-		port:     8004,
+		rootPath:    "/api/user-manager",
+		version:     "0.0.0",
+		port:        8004,
+		metricsPort: 8104,
 		database: db.Config{
 			Name:     "user_manager",
 			Address:  "host.docker.internal",
@@ -48,14 +49,15 @@ func TestLoadConfiguration(t *testing.T) {
 		{
 			"all set",
 			map[string]string{
-				"PORT": "9000", "ROOT_PATH": "/users", "VERSION": "1.2.3",
+				"PORT": "9000", "METRICS_PORT": "9100", "ROOT_PATH": "/users", "VERSION": "1.2.3",
 				"DATABASE_NAME": "accounts", "DATABASE_ADDRESS": "db.example",
 				"DATABASE_PORT": "6543", "DATABASE_USERNAME": "svc", "DATABASE_PASSWORD": "pw",
 			},
 			configuration{
-				rootPath: "/users",
-				version:  "1.2.3",
-				port:     9000,
+				rootPath:    "/users",
+				version:     "1.2.3",
+				port:        9000,
+				metricsPort: 9100,
 				database: db.Config{
 					Name: "accounts", Address: "db.example", Port: 6543, Username: "svc", Password: "pw",
 				},
@@ -82,7 +84,7 @@ func TestLoadConfiguration(t *testing.T) {
 
 // TC28
 func TestLoadConfigurationInvalidPort(t *testing.T) {
-	for _, name := range []string{"PORT", "DATABASE_PORT"} {
+	for _, name := range []string{"PORT", "METRICS_PORT", "DATABASE_PORT"} {
 		for _, value := range []string{"abc", "", "-1", "65536", "80.5"} {
 			t.Run(name+"="+value, func(t *testing.T) {
 				clearEnvironment(t)

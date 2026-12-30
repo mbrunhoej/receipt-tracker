@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 const (
@@ -17,7 +18,7 @@ const (
 
 // Open makes sure the service's database and tables exist, and connects to it. The schema is SQL
 // that creates what is missing; it runs at every start, so it must leave existing tables alone.
-// Never build it from input.
+// Never build it from input. A process can open one database, because its metrics have no name for it.
 func Open(ctx context.Context, config Config, schema string) (*pgxpool.Pool, error) {
 	ctx, cancel := context.WithTimeout(ctx, openTimeout)
 	defer cancel()
@@ -29,9 +30,13 @@ func Open(ctx context.Context, config Config, schema string) (*pgxpool.Pool, err
 	if err != nil {
 		return nil, err
 	}
-	if _, err := pool.Exec(ctx, schema); err != nil {
+	if _, err := pool.Exec(Named(ctx, "create_tables"), schema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("creating tables: %w", err)
+	}
+	if err := prometheus.Register(poolCollector{pool}); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("registering the database metrics: %w", err)
 	}
 	return pool, nil
 }
@@ -65,6 +70,7 @@ func connect(ctx context.Context, config Config) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("configuring the database connection: %w", err)
 	}
 	poolConfig.MaxConns = maxConnections
+	poolConfig.ConnConfig.Tracer = tracer{}
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to database %s: %w", config.Name, err)

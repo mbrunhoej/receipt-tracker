@@ -23,12 +23,14 @@ func newValkeyStore(address string, port int) *valkeyStore {
 	})}
 }
 
-func (s *valkeyStore) SaveToken(ctx context.Context, token, userID string, expire time.Duration) error {
+func (s *valkeyStore) SaveToken(ctx context.Context, token, userID string, expire time.Duration) (err error) {
+	defer measureCache("save_token", time.Now(), &err)
 	return s.client.Set(ctx, tokenKey(token), userID, expire).Err()
 }
 
-func (s *valkeyStore) FindToken(ctx context.Context, token string) (string, error) {
-	userID, err := s.client.Get(ctx, tokenKey(token)).Result()
+func (s *valkeyStore) FindToken(ctx context.Context, token string) (userID string, err error) {
+	defer measureCache("find_token", time.Now(), &err)
+	userID, err = s.client.Get(ctx, tokenKey(token)).Result()
 	if errors.Is(err, redis.Nil) {
 		return "", errTokenNotFound
 	}

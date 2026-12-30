@@ -12,7 +12,7 @@ import (
 func clearEnvironment(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{
-		"PORT", "ROOT_PATH", "VERSION", "GATEWAY_URL", "DATABASE_NAME", "DATABASE_ADDRESS",
+		"PORT", "METRICS_PORT", "ROOT_PATH", "VERSION", "GATEWAY_URL", "DATABASE_NAME", "DATABASE_ADDRESS",
 		"DATABASE_PORT", "DATABASE_USERNAME", "DATABASE_PASSWORD", "CONFIG_FILE_PATH",
 	} {
 		t.Setenv(name, "") // Registers the restore.
@@ -24,10 +24,11 @@ func clearEnvironment(t *testing.T) {
 
 func TestLoadConfiguration(t *testing.T) {
 	defaults := configuration{
-		rootPath:   "/api/config-store",
-		version:    "0.0.0",
-		port:       8005,
-		gatewayURL: "http://host.docker.internal:8000",
+		rootPath:    "/api/config-store",
+		version:     "0.0.0",
+		port:        8005,
+		metricsPort: 8105,
+		gatewayURL:  "http://host.docker.internal:8000",
 		database: db.Config{
 			Name:     "config_store",
 			Address:  "host.docker.internal",
@@ -53,16 +54,17 @@ func TestLoadConfiguration(t *testing.T) {
 		{
 			"all set",
 			map[string]string{
-				"PORT": "9000", "ROOT_PATH": "/config-api", "VERSION": "1.2.3",
+				"PORT": "9000", "METRICS_PORT": "9100", "ROOT_PATH": "/config-api", "VERSION": "1.2.3",
 				"GATEWAY_URL": "https://gateway.example:8443", "DATABASE_NAME": "settings",
 				"DATABASE_ADDRESS": "db.example", "DATABASE_PORT": "6543",
 				"DATABASE_USERNAME": "svc", "DATABASE_PASSWORD": "pw",
 			},
 			configuration{
-				rootPath:   "/config-api",
-				version:    "1.2.3",
-				port:       9000,
-				gatewayURL: "https://gateway.example:8443",
+				rootPath:    "/config-api",
+				version:     "1.2.3",
+				port:        9000,
+				metricsPort: 9100,
+				gatewayURL:  "https://gateway.example:8443",
 				database: db.Config{
 					Name: "settings", Address: "db.example", Port: 6543, Username: "svc", Password: "pw",
 				},
@@ -95,6 +97,7 @@ func TestLoadConfigurationInvalid(t *testing.T) {
 	ports := []string{"abc", "", "-1", "65536", "80.5"}
 	for name, values := range map[string][]string{
 		"PORT":          ports,
+		"METRICS_PORT":  ports,
 		"DATABASE_PORT": ports,
 		"GATEWAY_URL":   {"gateway:80", "gateway", "", "ftp://x", "http://"},
 	} {
