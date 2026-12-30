@@ -23,6 +23,7 @@ description: What the authorization-server service does and why. Use when workin
 It replaced a Python version. The Valkey key, the JWT format and the introspection response (with `id` as a string) are kept, so its tokens stay valid.
 
 Services call introspection through the gateway; see `src/authentication.go` in receipt-manager.
+- `src/metrics.go` has the metrics. They tell an unknown user from a wrong password; the response never may.
 
 ## Rules
 

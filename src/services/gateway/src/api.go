@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -12,20 +11,30 @@ import (
 	"time"
 
 	"common/httpapi"
+	"common/metrics"
 )
 
 type api struct {
-	config configuration
-	proxy  *httputil.ReverseProxy
+	config  configuration
+	proxy   *httputil.ReverseProxy
+	handler http.Handler
 }
 
 func newAPI(config configuration) http.Handler {
-	return &api{config: config, proxy: newProxy()}
+	showUpstreams(config.services)
+	a := &api{config: config, proxy: newProxy()}
+	a.handler = metrics.Instrument(http.HandlerFunc(a.route))
+	return a
 }
 
-// ServeHTTP does not use http.ServeMux, which redirects paths such as /a//b instead of
-// letting the service that owns them decide.
 func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	a.handler.ServeHTTP(w, r)
+}
+
+// route does not use http.ServeMux, which redirects paths such as /a//b instead of
+// letting the service that owns them decide. It sets
+// r.Pattern itself, for the metrics.
+func (a *api) route(w http.ResponseWriter, r *http.Request) {
 	// The escaped form keeps %2F and %3F in a path from turning into separators.
 	path := r.URL.EscapedPath()
 	rootPath := strings.TrimSuffix(a.config.rootPath, "/")
@@ -33,26 +42,31 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		path = "/" + rest
 	}
 	if path == "/" {
+		r.Pattern = "/{$}"
 		a.root(w, r)
 		return
 	}
 
 	service, rest, ok := strings.Cut(strings.TrimPrefix(path, "/"), "/")
 	if !ok {
+		rejected.WithLabelValues("no_service").Inc()
 		writeError(w, http.StatusNotFound, "Not Found")
 		return
 	}
 	address, ok := a.config.services[service]
 	if !ok {
+		rejected.WithLabelValues("unknown_service").Inc()
 		writeError(w, http.StatusNotFound, "Service not found")
 		return
 	}
+	r.Pattern = "/" + service + "/"
 	target, err := newTarget(address, "/"+rest, r.URL.RawQuery)
 	if err != nil {
+		rejected.WithLabelValues("invalid_path").Inc()
 		writeError(w, http.StatusBadRequest, "Invalid path")
 		return
 	}
-	a.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), targetKey{}, target)))
+	a.forward(w, r, &forwarding{service: service, target: target, start: time.Now()})
 }
 
 func (a *api) root(w http.ResponseWriter, r *http.Request) {
@@ -67,8 +81,29 @@ func (a *api) root(w http.ResponseWriter, r *http.Request) {
 	}{a.config.version, a.config.rootPath})
 }
 
-// targetKey is the context key for the *url.URL a request is forwarded to.
-type targetKey struct{}
+// forwarding says where a request goes. It travels in the request's context.
+type forwarding struct {
+	service string
+	target  *url.URL
+	start   time.Time
+}
+
+type forwardingKey struct{}
+
+func (a *api) forward(w http.ResponseWriter, r *http.Request, to *forwarding) {
+	inFlight := upstreamInFlight.WithLabelValues(to.service)
+	inFlight.Inc()
+	finished := false
+	// The proxy panics when a response breaks off, to make the server close the connection.
+	defer func() {
+		inFlight.Dec()
+		if !finished {
+			upstreamAborted.WithLabelValues(to.service).Inc()
+		}
+	}()
+	a.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), forwardingKey{}, to)))
+	finished = true
+}
 
 func newTarget(address, escapedPath, rawQuery string) (*url.URL, error) {
 	path, err := url.PathUnescape(escapedPath)
@@ -89,7 +124,7 @@ func newTarget(address, escapedPath, rawQuery string) (*url.URL, error) {
 func newProxy() *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
-			r.Out.URL = r.In.Context().Value(targetKey{}).(*url.URL)
+			r.Out.URL = r.In.Context().Value(forwardingKey{}).(*forwarding).target
 			// ReverseProxy drops these headers unless they are copied.
 			for _, name := range []string{
 				"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto",
@@ -111,16 +146,17 @@ func newProxy() *httputil.ReverseProxy {
 			DisableCompression: true,
 		},
 		ModifyResponse: func(response *http.Response) error {
+			countResponse(response)
 			slog.Info("Forwarded", "method", response.Request.Method,
 				"address", response.Request.URL.Host, "path", response.Request.URL.Path,
 				"status", response.StatusCode)
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			countError(r, err)
 			slog.Error("Forwarding failed", "method", r.Method,
 				"address", r.URL.Host, "path", r.URL.Path, "error", err)
-			var netErr net.Error
-			if errors.As(err, &netErr) && netErr.Timeout() {
+			if isTimeout(err) {
 				writeError(w, http.StatusGatewayTimeout, "Service did not respond in time")
 				return
 			}

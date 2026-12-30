@@ -19,6 +19,7 @@ description: What the user-manager service does and why. Use when working in src
 - Changing a password is not implemented.
 - `src/api.go` has the routes, `src/validation.go` the username and password rules, `src/db/` the Postgres access. The API uses the store through the `userStore` interface, so tests need no database.
 - It replaced a Python version. The table definition, error texts (with their `400: ` prefix and spelling) and FastAPI-style `422` bodies are kept from it so that existing databases and clients keep working. There is no `/docs` page.
+- `src/metrics.go` has the metrics. A new rule in `validation.go` needs a name in `ruleLabel`.
 
 ## Rules
 

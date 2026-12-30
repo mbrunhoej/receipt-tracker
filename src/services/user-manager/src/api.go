@@ -10,6 +10,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"common/httpapi"
+	"common/metrics"
 	"user-manager/src/db"
 )
 
@@ -47,7 +48,7 @@ func newAPI(config configuration, store userStore) http.Handler {
 	mux.HandleFunc("/user", httpapi.MethodNotAllowed("POST"))
 	mux.HandleFunc("/user/{user}", httpapi.MethodNotAllowed("GET, HEAD"))
 	mux.HandleFunc("/", httpapi.NotFound)
-	handler := httpapi.StripRootPath(config.rootPath, mux)
+	handler := httpapi.StripRootPath(config.rootPath, metrics.Instrument(mux))
 	return httpapi.CORS(corsPolicy, httpapi.WithTimeout(requestTimeout, handler))
 }
 
@@ -66,6 +67,7 @@ func (a *api) root(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) createUser(w http.ResponseWriter, r *http.Request) {
 	if problem := httpapi.ParseForm(w, r, maxBodyBytes); problem != nil {
+		countRegistration("unreadable")
 		writeError(w, problem.Status, problem.Message)
 		return
 	}
@@ -80,32 +82,43 @@ func (a *api) createUser(w http.ResponseWriter, r *http.Request) {
 		missing = append(missing, httpapi.MissingField("body", "password"))
 	}
 	if missing != nil {
+		countRegistration("missing_field")
 		httpapi.WriteInvalid(w, missing...)
 		return
 	}
 
 	if err := validateUsername(username); err != nil {
+		countRegistration("invalid_username")
+		rejectedCredentials.WithLabelValues(ruleLabel(err)).Inc()
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if err := validatePassword(password); err != nil {
+		countRegistration("invalid_password")
+		rejectedCredentials.WithLabelValues(ruleLabel(err)).Inc()
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	start := time.Now()
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
+	hashDuration.Observe(time.Since(start).Seconds())
 	if err != nil {
+		countRegistration("error")
 		internalError(w, "Hashing a password failed", err)
 		return
 	}
 	err = a.store.InsertUser(r.Context(), username, string(hash))
 	if errors.Is(err, db.ErrUserExists) {
+		countRegistration("username_taken")
 		writeError(w, http.StatusBadRequest, "400: Username already exists.")
 		return
 	}
 	if err != nil {
+		countRegistration("error")
 		internalError(w, "Inserting a user failed", err)
 		return
 	}
+	countRegistration("success")
 	slog.Info("User created", "username", username)
 	httpapi.WriteJSON(w, http.StatusOK, map[string]string{"result": "success"})
 }
@@ -116,13 +129,16 @@ func (a *api) getUser(w http.ResponseWriter, r *http.Request) {
 	username := r.PathValue("user")
 	user, err := a.store.GetUser(r.Context(), username)
 	if errors.Is(err, db.ErrUserNotFound) {
+		lookups.WithLabelValues("not_found").Inc()
 		writeError(w, http.StatusNotFound, "User "+username+" not found.")
 		return
 	}
 	if err != nil {
+		lookups.WithLabelValues("error").Inc()
 		internalError(w, "Looking up a user failed", err)
 		return
 	}
+	lookups.WithLabelValues("found").Inc()
 	httpapi.WriteJSON(w, http.StatusOK, struct {
 		ID           int32  `json:"id"`
 		Username     string `json:"username"`

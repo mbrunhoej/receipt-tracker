@@ -8,6 +8,7 @@ import (
 
 	"common/authentication"
 	"common/httpapi"
+	"common/metrics"
 	"config-store/src/db"
 )
 
@@ -49,7 +50,7 @@ func newAPI(
 	mux.HandleFunc("/system", httpapi.MethodNotAllowed("GET, HEAD"))
 	mux.HandleFunc("/settings", httpapi.MethodNotAllowed("GET, HEAD, PUT"))
 	mux.HandleFunc("/", httpapi.NotFound)
-	handler := httpapi.StripRootPath(config.rootPath, mux)
+	handler := httpapi.StripRootPath(config.rootPath, metrics.Instrument(mux))
 	return httpapi.CORS(corsPolicy, httpapi.WithTimeout(requestTimeout, handler))
 }
 
@@ -64,53 +65,66 @@ func (a *api) root(w http.ResponseWriter, _ *http.Request) {
 func (a *api) getSystemSettings(w http.ResponseWriter, r *http.Request) {
 	system, err := a.store.SystemSettings(r.Context())
 	if err != nil {
+		countRead("system", false)
 		internalError(w, "Reading the system settings failed", err)
 		return
 	}
-	writeSettings(w, systemSettings, system)
+	countRead("system", writeSettings(w, systemSettings, system))
 }
 
 func (a *api) getUserSettings(w http.ResponseWriter, r *http.Request, userID string) {
 	saved, err := a.store.UserSettings(r.Context(), userID)
 	if err != nil {
+		countRead("user", false)
 		internalError(w, "Reading a user's settings failed", err)
 		return
 	}
 	system, err := a.store.SystemSettings(r.Context())
 	if err != nil {
+		countRead("user", false)
 		internalError(w, "Reading the system settings failed", err)
 		return
 	}
-	writeSettings(w, userSettings, saved, system)
+	ok := writeSettings(w, userSettings, saved, system)
+	countRead("user", ok)
+	if ok {
+		countSources(saved)
+	}
 }
 
 func (a *api) putUserSettings(w http.ResponseWriter, r *http.Request, userID string) {
 	if problem := httpapi.ParseForm(w, r, maxBodyBytes); problem != nil {
+		settingsSaves.WithLabelValues("unreadable").Inc()
 		writeError(w, problem.Status, problem.Message)
 		return
 	}
 	// PostForm leaves out the query string.
 	settings, problems := parseForm(userSettings, r.PostForm)
 	if problems != nil {
+		settingsSaves.WithLabelValues("invalid").Inc()
 		httpapi.WriteInvalid(w, problems...)
 		return
 	}
 	if err := a.store.SaveUserSettings(r.Context(), userID, settings); err != nil {
+		settingsSaves.WithLabelValues("error").Inc()
 		internalError(w, "Saving a user's settings failed", err)
 		return
 	}
+	settingsSaves.WithLabelValues("success").Inc()
 	slog.Info("Settings saved", "owner_id", userID)
 	writeSettings(w, userSettings, settings)
 }
 
-// writeSettings answers with the given settings, each from the first source that has it.
-func writeSettings(w http.ResponseWriter, settings []setting, sources ...db.Settings) {
+// writeSettings answers with the given settings, each from the first source that has it. It
+// returns false if it had to answer with an error.
+func writeSettings(w http.ResponseWriter, settings []setting, sources ...db.Settings) bool {
 	response, err := respond(settings, sources...)
 	if err != nil {
 		internalError(w, "A stored setting cannot be used", err)
-		return
+		return false
 	}
 	httpapi.WriteJSON(w, http.StatusOK, response)
+	return true
 }
 
 // internalError logs the cause and keeps it out of the response.

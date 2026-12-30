@@ -24,6 +24,7 @@ description: What the receipt-manager service does and why. Use when working in 
 - Dates are sent as `YYYY-MM-DD` and stored as midnight UTC. Responses write them as `2025-01-31T00:00:00+00:00`.
 - It replaced a Python version. The table definition, response fields, date format and FastAPI-style `422` bodies are kept from it so that existing databases and clients keep working. Unlike it, this one accepts only plain dates, answers negative paging with `422`, and never puts database errors in a response. There is no `/docs` page.
 - The Python version stored the date 0001-01-01 as `-infinity`. `toTime` in `src/db/queries.go` reads it back.
+- `src/metrics.go` has the metrics. `Statistics` in `src/db/statistics.go` is only for them and is the one query that covers all owners. It repeats the deadline states of `deadlines.ts` in the web UI, so change both together.
 
 ## Rules
 

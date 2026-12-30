@@ -16,7 +16,7 @@ type FormError struct {
 // ParseForm reads a urlencoded or multipart body of at most maxBytes into r.PostForm. It returns
 // nil on success.
 func ParseForm(w http.ResponseWriter, r *http.Request, maxBytes int64) *FormError {
-	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+	LimitBody(w, r, maxBytes)
 	err := parseForm(r, maxBytes)
 	if err == nil {
 		return nil
@@ -26,6 +26,20 @@ func ParseForm(w http.ResponseWriter, r *http.Request, maxBytes int64) *FormErro
 		return &FormError{http.StatusRequestEntityTooLarge, "Request body is too large."}
 	}
 	return &FormError{http.StatusBadRequest, "Request body could not be parsed."}
+}
+
+// LimitBody makes reading more than maxBytes of the body fail with an *http.MaxBytesError, and the
+// connection close after the response. Use it instead of http.MaxBytesReader, which closes the
+// connection only if it is given the server's own writer and not one that middleware put around it.
+func LimitBody(w http.ResponseWriter, r *http.Request, maxBytes int64) {
+	for {
+		wrapper, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			break
+		}
+		w = wrapper.Unwrap()
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 }
 
 // parseForm does not rely on ParseMultipartForm alone, because it hides the errors of a

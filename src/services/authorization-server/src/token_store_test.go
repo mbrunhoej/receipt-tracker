@@ -16,7 +16,7 @@ import (
 
 const liveKey = "live.b.c:id"
 
-// fakeValkey speaks just enough of the Valkey protocol for SET and GET. Only liveKey exists.
+// fakeValkey speaks just enough of the Valkey protocol for SET, GET and DBSIZE. Only liveKey exists.
 type fakeValkey struct {
 	listener net.Listener
 	mu       sync.Mutex
@@ -55,6 +55,8 @@ func (s *fakeValkey) serve(connection net.Conn) {
 		switch strings.ToUpper(command[0]) {
 		case "SET":
 			reply = "+OK\r\n"
+		case "DBSIZE":
+			reply = ":3\r\n"
 		case "GET":
 			reply = "$-1\r\n"
 			if len(command) == 2 && command[1] == liveKey {

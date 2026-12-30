@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"common/authentication"
+	"common/metrics"
 	"common/service"
 	"receipt-manager/src/db"
 )
@@ -21,11 +22,17 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := metrics.Listen(ctx, config.metricsPort); err != nil {
+		return err
+	}
 	store, err := db.Open(ctx, config.database)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
+	if err := registerStoreMetrics(store); err != nil {
+		return err
+	}
 
 	server := &http.Server{
 		Addr: ":" + strconv.Itoa(config.port),

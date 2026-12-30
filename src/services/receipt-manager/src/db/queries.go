@@ -7,6 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"common/postgres"
 )
 
 // The longest values the columns hold, in characters.
@@ -54,7 +56,7 @@ type Receipt struct {
 // CountReceipts returns how many receipts the owner has.
 func (s *Store) CountReceipts(ctx context.Context, ownerID string) (int64, error) {
 	var count int64
-	err := s.pool.QueryRow(ctx, "SELECT count(*) FROM receipts WHERE owner_id = $1", ownerID).
+	err := s.pool.QueryRow(postgres.Named(ctx, "count_receipts"), "SELECT count(*) FROM receipts WHERE owner_id = $1", ownerID).
 		Scan(&count)
 	return count, err
 }
@@ -64,7 +66,7 @@ func (s *Store) CountReceipts(ctx context.Context, ownerID string) (int64, error
 func (s *Store) ListReceipts(
 	ctx context.Context, ownerID string, start, amount *int64,
 ) ([]Receipt, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := s.pool.Query(postgres.Named(ctx, "list_receipts"),
 		`SELECT id, owner_id, name, "rightOfComplaintExpiration", "warrantyExpiration",
 			"purchaseDate", identifier, shop, created_at, updated_at
 		FROM receipts WHERE owner_id = $1 ORDER BY id OFFSET $2 LIMIT $3`,
@@ -99,7 +101,7 @@ func (s *Store) addFiles(ctx context.Context, receipts []Receipt) error {
 		byID[receipts[i].ID] = &receipts[i]
 	}
 	// Query reports its error through the rows, so ForEachRow returns it.
-	rows, _ := s.pool.Query(ctx,
+	rows, _ := s.pool.Query(postgres.Named(ctx, "add_files"),
 		`SELECT receipt_id, file_id, name, type, size FROM receipt_files
 		WHERE receipt_id = ANY($1) ORDER BY file_id`, ids)
 	var receiptID int32
@@ -131,7 +133,7 @@ func toTime(value pgtype.Timestamptz) *time.Time {
 // InsertReceipt stores a new receipt and returns its id.
 func (s *Store) InsertReceipt(ctx context.Context, r NewReceipt) (int32, error) {
 	var id int32
-	err := s.pool.QueryRow(ctx,
+	err := s.pool.QueryRow(postgres.Named(ctx, "insert_receipt"),
 		`INSERT INTO receipts (owner_id, name, "rightOfComplaintExpiration", "warrantyExpiration",
 			"purchaseDate", shop, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, now(), now()) RETURNING id`,
@@ -143,7 +145,7 @@ func (s *Store) InsertReceipt(ctx context.Context, r NewReceipt) (int32, error) 
 // UpdateReceipt replaces the values of one of the owner's receipts. It returns ErrReceiptNotFound
 // if the owner has no such receipt.
 func (s *Store) UpdateReceipt(ctx context.Context, id int32, r NewReceipt) error {
-	result, err := s.pool.Exec(ctx,
+	result, err := s.pool.Exec(postgres.Named(ctx, "update_receipt"),
 		`UPDATE receipts SET name = $3, "rightOfComplaintExpiration" = $4,
 			"warrantyExpiration" = $5, "purchaseDate" = $6, shop = $7, updated_at = now()
 		WHERE id = $1 AND owner_id = $2`,
@@ -163,7 +165,7 @@ func (s *Store) UpdateReceipt(ctx context.Context, id int32, r NewReceipt) error
 func (s *Store) AttachFile(ctx context.Context, ownerID string, receiptID int32, file File) error {
 	// The update makes a repeated attachment count as one row, so that zero rows can only mean
 	// that there is no such receipt.
-	result, err := s.pool.Exec(ctx,
+	result, err := s.pool.Exec(postgres.Named(ctx, "attach_file"),
 		`INSERT INTO receipt_files (receipt_id, file_id, name, type, size)
 		SELECT id, $3, $4, $5, $6 FROM receipts WHERE id = $1 AND owner_id = $2
 		ON CONFLICT (receipt_id, file_id) DO UPDATE SET name = EXCLUDED.name`,
@@ -183,7 +185,7 @@ func (s *Store) IsFileShared(
 	ctx context.Context, ownerID string, receiptID, fileID int32,
 ) (bool, error) {
 	var shared bool
-	err := s.pool.QueryRow(ctx,
+	err := s.pool.QueryRow(postgres.Named(ctx, "is_file_shared"),
 		`SELECT EXISTS (SELECT FROM receipt_files o WHERE o.file_id = $3 AND o.receipt_id <> $1)
 		FROM receipt_files f JOIN receipts r ON r.id = f.receipt_id
 		WHERE f.receipt_id = $1 AND r.owner_id = $2 AND f.file_id = $3`,
@@ -196,7 +198,7 @@ func (s *Store) IsFileShared(
 
 // RenameFile changes the name of a file on all of the owner's receipts that have it.
 func (s *Store) RenameFile(ctx context.Context, ownerID string, fileID int32, name string) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := s.pool.Exec(postgres.Named(ctx, "rename_file"),
 		`UPDATE receipt_files f SET name = $3 FROM receipts r
 		WHERE r.id = f.receipt_id AND r.owner_id = $1 AND f.file_id = $2`,
 		ownerID, fileID, name)
@@ -206,7 +208,7 @@ func (s *Store) RenameFile(ctx context.Context, ownerID string, fileID int32, na
 // DetachFile removes the link between a file and one of the owner's receipts. Removing one that
 // does not exist is not an error.
 func (s *Store) DetachFile(ctx context.Context, ownerID string, receiptID, fileID int32) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := s.pool.Exec(postgres.Named(ctx, "detach_file"),
 		`DELETE FROM receipt_files f USING receipts r
 		WHERE r.id = f.receipt_id AND f.receipt_id = $1 AND r.owner_id = $2 AND f.file_id = $3`,
 		receiptID, ownerID, fileID)
