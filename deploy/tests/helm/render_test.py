@@ -164,6 +164,9 @@ RENDERS = {
                                            OWN_SERVICE_KEY]),
     "external and shared": ("rt", EXT_OK + SHARED),
     "external and own login": ("rt", EXT_OK + ["file_vault" + OWN_LOGIN + "my-db"]),
+    "same name, RustFS": ("rt", ["rustfs.secret.generate=false", "rustfs.secret.existingSecret=file-vault"]),
+    "same name, Postgres": ("rt", ["service_key.existingSecretName=rt-postgresql"]),
+    "same name, generated RustFS": ("rt", ["service_key.existingSecretName=" + GENERATED]),
 } | {
     f"same name, {name}": ("rt", values) for name, values in SAME_NAME.items()
 } | {
@@ -1839,6 +1842,9 @@ class ChartTest(unittest.TestCase):
                 docs = self.docs(f"same name, {name}, own service key")
                 self.assertNotIn(name, self.names(docs, "Secret"))
                 self.assertIn((f"rt-{name}", name), [ref[:2] for ref in self.secret_refs(docs)])
+        self.assert_fails("same name, RustFS", "rustfs.secret.existingSecret")
+        for name in ("Postgres", "generated RustFS"):
+            self.assert_fails(f"same name, {name}", "service_key.existingSecretName")
 
     def test_tc114_upgrades_keep_what_is_in_old_and_new_secrets(self):  # TC114
         # The signing key, the service key, the database password and the start of the RustFS keys.
